@@ -6,7 +6,7 @@ import Text.Printf (printf)
 
 import Types
 import Logic 
--- import Storage 
+import Storage 
 
 -- Menu IO
 main :: IO ()
@@ -15,7 +15,7 @@ main = do
     hSetBuffering stdout NoBuffering
     putStrLn "Welcome to SaveLah: A bugdeting app"
     
-    let initialBudget = [] 
+    initialBudget <- loadBudget
     menuLoop initialBudget
 
 -- Recursive function with updated budget
@@ -51,7 +51,10 @@ menuLoop budget = do
             splitBillUI
             menuLoop budget
             
-        "5" -> putStrLn "Goodbye!."
+        "5" -> do
+            -- SAVE DATA: Write to file before exiting
+            saveBudget budget
+            putStrLn "Goodbye!."
         
         _   -> do
             putStrLn "\nInvalid option, please try again."
