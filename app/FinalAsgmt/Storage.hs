@@ -48,3 +48,9 @@ loadLimit username = do
             contents <- readFile file
             return (read contents :: Double)
         else return 0.0 -- Default to 0 if no limit set
+
+-- Check if User Exists
+doesUserExist :: String -> IO Bool
+doesUserExist username = do
+    let file = getFileName username
+    doesFileExist file
