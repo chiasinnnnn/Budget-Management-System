@@ -33,7 +33,7 @@ menuLoop username budget = do
     putStrLn "1. Add New Expense"
     putStrLn "2. View All Expenses"
     putStrLn "3. View Spending Analysis"
-    putStrLn "4. Split Bill Tool (Calculator)"
+    putStrLn "4. Split Bill Tool"
     putStrLn "5. Exit"
     putStrLn "================================="
     putStr   "Choose an option: "
@@ -72,7 +72,7 @@ menuLoop username budget = do
 splitBillUI :: String -> Budget -> IO Budget
 splitBillUI username currentBudget = do
     putStrLn "\n--- Split Bill Calculator ---"
-    putStrLn "A. Split Evenly (Exp. Total / 3)"
+    putStrLn "A. Split Evenly (Total / No of People)"
     putStrLn "B. Split Separately (Itemized)"
     putStr   "Choose Mode (A/B): "
     mode <- getLine
@@ -85,7 +85,7 @@ splitBillUI username currentBudget = do
             putStrLn "Invalid mode."
             return currentBudget
 
--- Split Evenly
+-- Option A: Split Evenly
 splitEvenlyUI :: Budget -> IO Budget
 splitEvenlyUI budget = do
     putStr "Enter Total Bill Amount: "
@@ -103,7 +103,7 @@ splitEvenlyUI budget = do
     printf "\nEach person pays: RM %.2f\n" share
     askToSave budget share
 
--- Split Separately
+-- Option B: Split Separately
 splitSeparatelyUI :: String -> Budget -> IO Budget
 splitSeparatelyUI username budget = do
     putStrLn "\n--- Itemized Bill Entry ---"
@@ -139,6 +139,40 @@ splitSeparatelyUI username budget = do
         then doSaveInternal myFinalShare budget
         else return budget
 
+-- Get Inputs Loop
+getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
+getMultipleInputs acc = do
+    putStr "\nEnter Person Name (or 'done'): "
+    name <- getLine
+    if name == "done"
+        then return (reverse acc) -- Return accumulated list
+        else do
+            putStr ("Enter " ++ name ++ "'s Base Amount: ")
+            amtStr <- getLine
+            let amount = read amtStr :: Double
+            -- Recursive call adding new item to accumulator
+            getMultipleInputs ((name, amount) : acc)
+
+-- Ask Taxes
+askTaxes :: IO (Bool, Bool)
+askTaxes = do
+    putStr "Add 6% SST? (y/n): "
+    sstInput <- getLine
+    putStr "Add 10% Service Tax? (y/n): "
+    svcInput <- getLine
+    let sst = sstInput == "y"
+    let svc = svcInput == "y"
+    return (sst, svc)
+
+-- Ask to save record (Split Evenly)
+askToSave :: Budget -> Double -> IO Budget
+askToSave currentBudget amount = do
+    putStr "\nDo you want to save THIS amount to your expenses? (y/n): "
+    ans <- getLine
+    if ans == "y"
+        then doSaveInternal amount currentBudget
+        else return currentBudget
+
 -- Save to database
 doSaveInternal :: Double -> Budget -> IO Budget
 doSaveInternal amount budget = do
@@ -153,42 +187,6 @@ doSaveInternal amount budget = do
     let newExpense = Expense amount cat date desc
     putStrLn "Saved successfully!"
     return (newExpense : budget)
-
--- Ask Taxes
-askTaxes :: IO (Bool, Bool)
-askTaxes = do
-    putStr "Add 6% SST? (y/n): "
-    sstInput <- getLine
-    putStr "Add 10% Service Tax? (y/n): "
-    svcInput <- getLine
-    let sst = sstInput == "y"
-    let svc = svcInput == "y"
-    return (sst, svc)
-
--- Ask to save record
-askToSave :: Budget -> Double -> IO Budget
-askToSave currentBudget amount = do
-    putStr "\nDo you want to save THIS amount to your expenses? (y/n): "
-    ans <- getLine
-    if ans == "y"
-        then do
-            putStr "Enter Description (e.g., Lunch split): "
-            desc <- getLine
-            -- Auto-categorize as Food or Others? Let's assume Food for now or ask.
-            -- To keep it simple, we ask:
-            putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
-            catStr <- getLine
-            let cat = read catStr :: Category
-            
-            putStr "Enter Date (DD-MM-YYYY): "
-            date <- getLine
-            
-            let newExpense = Expense amount cat date desc
-            putStrLn "Saved to your records!"
-            return (newExpense : currentBudget)
-        else do
-            return currentBudget
-
 
 -- Add Expenses Function
 addExpenseUI :: Budget -> IO Budget
