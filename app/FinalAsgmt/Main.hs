@@ -3,7 +3,7 @@ module Main where
 import System.IO
 -- import Data.List.Split (splitOn)
 import Text.Printf (printf)
-import Data.List (sortBy)
+-- import Data.List (sortBy)
 
 import Types
 import Logic 
@@ -31,18 +31,52 @@ main = do
         else putStrLn "No budget limit set."
 
     -- Start the loop with loaded data
-    menuLoop username initialBudget initialLimit
+    menuLoop username initialBudget initialLimit-- STEP 1: Check if New User
+    userExists <- doesUserExist username
+    
+    if userExists
+        then do
+            -- OLD USER: Load normally
+            initialBudget <- loadBudget username
+            initialLimit <- loadLimit username
+            putStrLn $ "\nWelcome back, " ++ username ++ "!"
+            menuLoop username initialBudget initialLimit
+        else do
+            -- NEW USER: Force Setup
+            putStrLn $ "\nWelcome, " ++ username ++ "! Creating new account..."
+            putStrLn "--- First Time Setup ---"
+            putStrLn "To get started, please set your monthly budget limit."
+            
+            -- Force user to set limit
+            limit <- askForLimitLoop
+            
+            -- Save the new limit immediately
+            saveLimit username limit
+            
+            putStrLn "Setup complete! Entering menu..."
+            -- Enter loop with empty budget and new limit
+            menuLoop username [] limit
+
+-- Valid Limit Input
+askForLimitLoop :: IO Double
+askForLimitLoop = do
+    putStr "Enter Monthly Limit (RM): "
+    input <- getLine
+    -- Basic validation to ensure they enter a number
+    let limit = read input :: Double
+    return limit
 
 -- Menu loop with updated budget
 menuLoop :: String -> Budget -> Double -> IO ()
 menuLoop username budget limit = do
     putStrLn $ "\n--- User: " ++ username ++ " ---"
-    printf "Current Budget Limit: RM %.2f\n" limit
+    printf "Budget Left: RM %.2f (Limit: RM %.2f)\n" (calculateRemaining budget limit) limit
     putStrLn "1. Add New Expense"
     putStrLn "2. View All Expenses"
     putStrLn "3. View Spending Analysis"
     putStrLn "4. Split Bill Tool"
-    putStrLn "5. Exit"
+    putStrLn "5. Set Monthly Budget"
+    putStrLn "6. Save & Exit"
     putStrLn "================================="
     putStr   "Choose an option: "
     
@@ -66,10 +100,7 @@ menuLoop username budget limit = do
             menuLoop username newBudget limit 
             
         "5" -> do
-            -- Set Budget Feature
-            putStr "Enter new monthly limit (RM): "
-            limitStr <- getLine
-            let newLimit = read limitStr :: Double
+            newLimit <- askForLimitLoop
             saveLimit username newLimit
             menuLoop username budget newLimit
 
@@ -80,6 +111,12 @@ menuLoop username budget limit = do
         _   -> do
             putStrLn "Invalid option, please try again."
             menuLoop username budget limit
+
+-- Calculate remaining for the menu header
+calculateRemaining :: Budget -> Double -> Double
+calculateRemaining budget limit =
+    let total = sum (map exAmount budget)
+    in limit - total
 
 -- View Expenses
 viewExpensesUI :: Budget -> IO ()
@@ -111,10 +148,8 @@ viewAnalysisUI budget limit = do
     printf "TOTAL SPENT     : RM %.2f\n" grandTotal
     
     -- 3. Check Budget Health (Monad Usage)
-    case checkBudgetStatus grandTotal limit of
-        Just warning -> putStrLn $ "\n" ++ warning
-        Nothing      -> putStrLn "\nBudget Status: Good."
-    
+    putStrLn "-----------------------"
+    putStrLn $ getBudgetStatus grandTotal limit
     putStrLn "-----------------------"
 
 -- Split Bill UI (Version 3)
