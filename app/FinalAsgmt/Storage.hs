@@ -9,11 +9,14 @@ import Types
 getFileName :: String -> String
 getFileName username = username ++ "_budget.txt"
 
+-- Limit File Name
+getLimitFileName :: String -> String
+getLimitFileName username = username ++ "_limit.txt"
+
 -- Save Budget to Text File 
 saveBudget :: String -> Budget -> IO ()
 saveBudget username budget = do
     let file = getFileName username
-    putStrLn $ "Saving data... to " ++ file ++ "..."
     writeFile file (show budget)
     putStrLn "Data saved successfully."
 
@@ -25,9 +28,23 @@ loadBudget username = do
     if exists
         then do
             contents <- readFile file
-            let budget = read contents :: Budget
-            putStrLn $ "Welcome back, " ++ username ++ "! Data loaded."
-            return budget
-        else do
-            putStrLn $ "No record found for " ++ username ++ ". Creating new profile."
-            return []
+            return (read contents :: Budget)
+        else return []
+
+-- Save Limit 
+saveLimit :: String -> Double -> IO ()
+saveLimit username limit = do
+    let file = getLimitFileName username
+    writeFile file (show limit)
+    putStrLn $ "Monthly limit set to RM " ++ show limit
+
+-- Load Limit
+loadLimit :: String -> IO Double
+loadLimit username = do
+    let file = getLimitFileName username
+    exists <- doesFileExist file
+    if exists
+        then do
+            contents <- readFile file
+            return (read contents :: Double)
+        else return 0.0 -- Default to 0 if no limit set
