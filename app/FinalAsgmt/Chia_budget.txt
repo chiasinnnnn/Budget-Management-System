@@ -1,1 +1,1 @@
-[Expense {exAmount = 16.8, exCategory = Others, exDate = "12-12-2025", exDescription = "Face Mask"},Expense {exAmount = 9.9, exCategory = Food, exDate = "10-12-2025", exDescription = "Nasi Lemak"}]
+[]
