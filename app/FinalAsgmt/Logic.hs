@@ -64,3 +64,18 @@ calculateTaxMultiplier hasSST hasServiceTax =
         svc = if hasServiceTax then 0.10 else 0.0
     in 
         1.0 + sst + svc
+
+-- if split evenly
+-- take total amount, no of peoples and taxes
+splitEvenly :: Double -> Int -> Bool -> Bool -> Double
+splitEvenly total people hasSST hasServiceTax =
+    let
+        taxMult = calculateTaxMultiplier hasSST hasServiceTax
+        grandTotal = total * taxMult
+    in
+        grandTotal / fromIntegral people
+
+-- if split separately
+calculateIndividualShare :: Double -> Bool -> Bool -> Double
+calculateIndividualShare baseAmount hasSST hasServiceTax =
+    baseAmount * calculateTaxMultiplier hasSST hasServiceTax
