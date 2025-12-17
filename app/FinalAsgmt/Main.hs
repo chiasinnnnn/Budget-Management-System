@@ -56,7 +56,7 @@ menuLoop username budget = do
             menuLoop username budget
             
         "4" -> do
-            newBudget <- splitBillUI budget
+            newBudget <- splitBillUI username budget
             menuLoop username newBudget
             
         "5" -> do
@@ -68,18 +68,19 @@ menuLoop username budget = do
             putStrLn "Invalid option, please try again."
             menuLoop username budget
 
--- Split Bill UI (Version 2)
-splitBillUI :: Budget -> IO Budget
-splitBillUI currentBudget = do
+-- Split Bill UI (Version 3)
+splitBillUI :: String -> Budget -> IO Budget
+splitBillUI username currentBudget = do
     putStrLn "\n--- Split Bill Calculator ---"
-    putStrLn "A. Split Evenly (e.g. Total / 3)"
+    putStrLn "A. Split Evenly (Exp. Total / 3)"
     putStrLn "B. Split Separately (Itemized)"
     putStr   "Choose Mode (A/B): "
     mode <- getLine
     
     case mode of
         "A" -> splitEvenlyUI currentBudget
-        "B" -> splitSeparatelyUI currentBudget
+        -- Pass Username to separate bill
+        "B" -> splitSeparatelyUI username currentBudget
         _   -> do 
             putStrLn "Invalid mode."
             return currentBudget
@@ -103,8 +104,8 @@ splitEvenlyUI budget = do
     askToSave budget share
 
 -- Split Separately
-splitSeparatelyUI :: Budget -> IO Budget
-splitSeparatelyUI budget = do
+splitSeparatelyUI :: String -> Budget -> IO Budget
+splitSeparatelyUI username budget = do
     putStrLn "\n--- Itemized Bill Entry ---"
     putStrLn "Enter items for each person. Type 'done' as name to finish."
     
@@ -125,8 +126,8 @@ splitSeparatelyUI budget = do
             putStrLn "\n--- Final Bill Breakdown ---"
             mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) finalResult
             
-            -- 4. Ask user to identify themselves to save THEIR share
-            saveMyShare budget finalResult
+            -- 4. Pass username to save THEIR share
+            saveMyShare username budget finalResult
 
 -- | Recursive Helper: Get Inputs Loop
 -- Demonstrates: Recursion in IO
@@ -145,8 +146,8 @@ getMultipleInputs acc = do
 
 -- | Helper: Save My Share
 -- Looks up the user's name in the calculated list and saves it to the budget.
-saveMyShare :: Budget -> [(String, Double)] -> IO Budget
-saveMyShare budget groupTotals = do
+saveMyShare :: String -> Budget -> [(String, Double)] -> IO Budget
+saveMyShare username budget groupTotals = do
     putStrLn "----------------------------------------"
     putStrLn "Do you want to save YOUR share to your history? (y/n)"
     ans <- getLine
