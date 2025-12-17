@@ -28,32 +28,30 @@ main = do
         then do
             -- OLD USER: Load normally
             initialBudget <- loadBudget username
+            initialDebts  <- loadDebts username
             initialLimit <- loadLimit username
             putStrLn $ "\nWelcome back, " ++ username ++ "!"
-            menuLoop username initialBudget initialLimit
+            menuLoop username initialBudget initialDebts initialLimit
         else do
             -- NEW USER: Force Setup
             putStrLn $ "\nWelcome, " ++ username ++ "! Creating new account..."
-            putStrLn "--- First Time Setup ---"
-            putStrLn "To get started, please set your monthly budget limit."
-            
+
             -- Force user to set limit
             limit <- askForLimitLoop
             
             -- Save the new limit immediately
             saveLimit username limit
             
-            putStrLn "Setup complete! Entering menu..."
-            -- Enter loop with empty budget and new limit
-            menuLoop username [] limit
+            -- Enter loop with empty budget and new limit and debts
+            menuLoop username [] [] limit
 
 -- Valid Limit Input
 askForLimitLoop :: IO Double
 askForLimitLoop = getDoubleFromUser "Enter Monthly Limit (RM): "
 
 -- Menu loop with updated budget
-menuLoop :: String -> Budget -> Double -> IO ()
-menuLoop username budget limit = do
+menuLoop :: String -> Budget -> DebtList -> Double -> IO ()
+menuLoop username budget debts limit = do
     putStrLn $ "\n--- User: " ++ username ++ " ---"
     printf "Budget Left: RM %.2f (Limit: RM %.2f)\n" (calculateRemaining budget limit) limit
     putStrLn "1. Add New Expense"
@@ -61,7 +59,8 @@ menuLoop username budget limit = do
     putStrLn "3. View Spending Analysis"
     putStrLn "4. Split Bill Tool"
     putStrLn "5. Reset Monthly Budget"
-    putStrLn "6. Save & Exit"
+    putStrLn "6. View/Manage Debt"
+    putStrLn "7. Save & Exit"
     putStrLn "================================="
     putStr   "Choose an option: "
     
@@ -70,32 +69,37 @@ menuLoop username budget limit = do
     case choice of
         "1" -> do
             newBudget <- addExpenseUI budget
-            menuLoop username newBudget limit -- Loop with UPDATED list
+            menuLoop username newBudget debts limit -- Loop with UPDATED list
             
         "2" -> do
             viewExpensesUI budget
-            menuLoop username budget limit -- Loop with SAME list
+            menuLoop username budget debts limit -- Loop with SAME list
             
         "3" -> do
             viewAnalysisUI budget limit
-            menuLoop username budget limit
+            menuLoop username budget debts limit
             
         "4" -> do
-            newBudget <- splitBillUI username budget
-            menuLoop username newBudget limit 
+            (newBudget, newDebts) <- splitBillUI username budget debts
+            menuLoop username newBudget newDebts limit 
             
         "5" -> do
             newLimit <- askForLimitLoop
             saveLimit username newLimit
-            menuLoop username budget newLimit
+            menuLoop username budget debts newLimit
 
         "6" -> do
+            newDebts <- viewDebtsUI debts
+            menuLoop username budget newDebts limit
+
+        "7" -> do
             saveBudget username budget
-            putStrLn "Goodbye!"
+            saveDebts username debts
+            putStrLn "All data saved. Goodbye!"
         
         _   -> do
             putStrLn "Invalid option, please try again."
-            menuLoop username budget limit
+            menuLoop username budget debts limit
 
 -- Menu Error Handling
 getDoubleFromUser :: String -> IO Double
@@ -171,8 +175,8 @@ viewAnalysisUI budget limit = do
     putStrLn "-----------------------"
 
 -- Split Bill UI (Version 3)
-splitBillUI :: String -> Budget -> IO Budget
-splitBillUI username currentBudget = do
+splitBillUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
+splitBillUI username currentBudget currentDebts = do
     putStrLn "\n--- Split Bill Calculator ---"
     putStrLn "A. Split Evenly"
     putStrLn "B. Split Separately"
@@ -180,14 +184,14 @@ splitBillUI username currentBudget = do
     mode <- getLine
     
     case mode of
-        "A" -> splitEvenlyUI currentBudget
+        "A" -> splitEvenlyUI currentBudget currentDebts
         -- Pass Username to separate bill
-        "B" -> splitSeparatelyUI username currentBudget
-        _   -> return currentBudget
+        "B" -> splitSeparatelyUI username currentBudget currentDebts
+        _   -> return (currentBudget, currentDebts)
 
 -- Option A: Split Evenly
-splitEvenlyUI :: Budget -> IO Budget
-splitEvenlyUI budget = do
+splitEvenlyUI :: Budget -> DebtList -> IO (Budget, DebtList)
+splitEvenlyUI budget debts = do
     amount <- getDoubleFromUser "Total Amount: "
 
     putStr "People Count: "
@@ -199,11 +203,14 @@ splitEvenlyUI budget = do
     let share = splitEvenly amount people sst svc
     
     printf "\nEach person pays: RM %.2f\n" share
-    askToSave budget share
+    newBudget <- askToSave budget share
+
+    -- Ask to save others debt
+    return (newBudget, debts)
 
 -- Option B: Split Separately
-splitSeparatelyUI :: String -> Budget -> IO Budget
-splitSeparatelyUI username budget = do
+splitSeparatelyUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
+splitSeparatelyUI username budget debts = do
     -- STEP 1: Get Logged-in User's Amount DIRECTLY
     printf "Enter amount for YOU (%s): " username
     userAmt <- getDoubleFromUser "Amount: "
@@ -230,10 +237,25 @@ splitSeparatelyUI username budget = do
     -- STEP 5: Direct Save
     putStrLn "----------------------------------------"
     putStrLn "Save your share? (y/n): "
-    ans <- getLine
-    if ans == "y"
+    ans1 <- getLine
+    newBudget <- if ans1 == "y"
         then doSaveInternal myShare budget
         else return budget
+
+    -- STEP 6: Save Debts
+    putStrLn "Save others' amounts as DEBTS? (y/n)"
+    ans2 <- getLine
+    newDebts <- if ans2 == "y"
+        then do
+            putStr "Enter Date for these debts (DD-MM-YYYY): "
+            dDateStr <- getLine
+            -- Convert list of tuples [(Name, Amount)] into [Debt]
+            let newDebtItems = map (\(n, a) -> Debt n a dDateStr) othersShare
+            putStrLn "Debts recorded successfully!"
+            return (debts ++ newDebtItems)
+        else return debts
+        
+    return (newBudget, newDebts)
 
 -- Get Inputs Loop
 getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
@@ -269,12 +291,11 @@ doSaveInternal :: Double -> Budget -> IO Budget
 doSaveInternal amount budget = do
     putStr "Enter Description: "
     desc <- getLine
-    putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
-    catStr <- getLine 
+    cat <- getCategoryFromUser 
     putStr "Enter Date (DD-MM-YYYY): "
     date <- getLine
     
-    let newExpense = Expense amount (read catStr) date desc
+    let newExpense = Expense amount cat date desc
     putStrLn "Saved successfully!"
     return (newExpense : budget)
 
@@ -299,3 +320,32 @@ addExpenseUI currentBudget = do
 printExpense :: Expense -> IO ()
 printExpense (Expense amt cat date desc) = 
     printf "[%s] %-15s : RM %.2f (%s)\n" date (show cat) amt desc
+
+-- Debt Management
+viewDebtsUI :: DebtList -> IO DebtList
+viewDebtsUI [] = do
+    putStrLn "\n--- Debt Tracker ---"
+    putStrLn "No one owes you money. Good news!"
+    putStrLn "Press Enter..."
+    _ <- getLine
+    return []
+
+viewDebtsUI debts = do
+    putStrLn "\n--- People Who Owe You Money ---"
+    let indexedDebts = zip [1..] debts
+    mapM_ (\(i, d) -> printf "%d. %-10s : RM %.2f (Date: %s)\n" (i::Int) (dName d) (dAmount d) (dDate d)) indexedDebts
+    
+    putStrLn "\nType the number to mark as PAID (delete), or '0' to go back:"
+    input <- getLine
+    case readMaybe input of
+        Just choice -> 
+            if choice > 0 && choice <= length debts
+                then do
+                    let (before, after) = splitAt (choice - 1) debts
+                    let newDebts = before ++ drop 1 after
+                    putStrLn "Debt marked as PAID!"
+                    return newDebts
+                else return debts
+        Nothing -> do
+             putStrLn "Invalid number."
+             return debts
