@@ -43,19 +43,21 @@ menuLoop username budget = do
     case choice of
         "1" -> do
             newBudget <- addExpenseUI budget
-            menuLoop newBudget -- Loop with UPDATED list
+            menuLoop username newBudget -- Loop with UPDATED list
             
         "2" -> do
             viewExpensesUI budget
-            menuLoop budget -- Loop with SAME list
+            menuLoop username budget -- Loop with SAME list
             
         "3" -> do
-            putStrLn "\n[Analysis Feature Coming Soon]" 
-            menuLoop budget
+            putStrLn "\n--- Spending Report ---"
+            let report = generateReport budget
+            mapM_ (\(cat, total) -> printf "%-15s : RM %.2f\n" (show cat) total) report
+            menuLoop username budget
             
         "4" -> do
-            splitBillUI
-            menuLoop username budget
+            newBudget <- splitBillUI budget
+            menuLoop username newBudget
             
         "5" -> do
             -- SAVE DATA: Write to file before exiting
