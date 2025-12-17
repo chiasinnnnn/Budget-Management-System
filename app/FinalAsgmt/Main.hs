@@ -127,10 +127,9 @@ splitSeparatelyUI username budget = do
             mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) finalResult
             
             -- 4. Pass username to save THEIR share
-            saveMyShare username budget finalResult
+            saveMyShareSmart username budget finalResult
 
--- | Recursive Helper: Get Inputs Loop
--- Demonstrates: Recursion in IO
+-- Get Inputs Loop
 getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
 getMultipleInputs acc = do
     putStr "\nEnter Person Name (or 'done'): "
@@ -144,38 +143,54 @@ getMultipleInputs acc = do
             -- Recursive call adding new item to accumulator
             getMultipleInputs ((name, amount) : acc)
 
--- | Helper: Save My Share
+-- Save My Share
 -- Looks up the user's name in the calculated list and saves it to the budget.
-saveMyShare :: String -> Budget -> [(String, Double)] -> IO Budget
-saveMyShare username budget groupTotals = do
+saveMyShareSmart :: String -> Budget -> [(String, Double)] -> IO Budget
+saveMyShareSmart username budget groupTotals = do
     putStrLn "----------------------------------------"
-    putStrLn "Do you want to save YOUR share to your history? (y/n)"
-    ans <- getLine
-    if ans == "y"
-        then do
-            putStr "Which name is yours? "
-            myName <- getLine
-            -- Check if name exists in the list (using standard 'lookup' function)
-            case lookup myName groupTotals of
-                Just myAmount -> do
-                    putStrLn $ "Found " ++ myName ++ " owing RM " ++ printf "%.2f" myAmount
-                    
-                    putStr "Enter Description (e.g., Dinner with Group): "
-                    desc <- getLine
-                    putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
-                    catStr <- getLine
-                    let cat = read catStr :: Category
-                    putStr "Enter Date (DD-MM-YYYY): "
-                    date <- getLine
-                    
-                    let newExpense = Expense myAmount cat date desc
-                    putStrLn "Saved successfully!"
-                    return (newExpense : budget)
-                    
-                Nothing -> do
-                    putStrLn "Name not found in the breakdown list. Nothing saved."
-                    return budget
-        else return budget
+    -- 1. Try to Auto-Detect
+    case lookup username groupTotals of
+        -- CASE A: We found 'Chia' in the list!
+        Just myAmount -> do
+            printf "Auto-detected your share (%s): RM %.2f\n" username myAmount
+            putStr "Save this to your history? (y/n): "
+            ans <- getLine
+            if ans == "y"
+                then doSaveInternal myAmount budget
+                else return budget
+        
+        -- CASE B: Username not found (Maybe you used a nickname?)
+        Nothing -> do
+            putStrLn $ "Your username '" ++ username ++ "' was not found in the list."
+            putStr "Did you enter a different name for yourself? (y/n): "
+            ans <- getLine
+            if ans == "y"
+                then do
+                    putStr "Which name is yours? "
+                    aliasName <- getLine
+                    case lookup aliasName groupTotals of
+                        Just amt -> do
+                            printf "Found '%s': RM %.2f\n" aliasName amt
+                            doSaveInternal amt budget
+                        Nothing -> do
+                            putStrLn "Name still not found. Returning to menu."
+                            return budget
+                else return budget
+
+-- Avoid code duplication
+doSaveInternal :: Double -> Budget -> IO Budget
+doSaveInternal amount budget = do
+    putStr "Enter Description: "
+    desc <- getLine
+    putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
+    catStr <- getLine
+    let cat = read catStr :: Category
+    putStr "Enter Date (DD-MM-YYYY): "
+    date <- getLine
+    
+    let newExpense = Expense amount cat date desc
+    putStrLn "Saved successfully!"
+    return (newExpense : budget)
 
 -- Ask Taxes
 askTaxes :: IO (Bool, Bool)
