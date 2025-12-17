@@ -79,19 +79,12 @@ calculateTaxMultiplier hasSST hasServiceTax =
 -- take total amount, no of peoples and taxes
 splitEvenly :: Double -> Int -> Bool -> Bool -> Double
 splitEvenly total people hasSST hasServiceTax =
-    let
-        taxMult = calculateTaxMultiplier hasSST hasServiceTax
-        grandTotal = total * taxMult
-    in
-        grandTotal / fromIntegral people
+    (total * calculateTaxMultiplier hasSST hasServiceTax) / fromIntegral people
 
 -- if split separately
 calculateIndividualShare :: Double -> Bool -> Bool -> Double
 calculateIndividualShare baseAmount hasSST hasServiceTax =
-    let 
-        multiplier = calculateTaxMultiplier hasSST hasServiceTax
-    in 
-        baseAmount * multiplier
+    baseAmount * calculateTaxMultiplier hasSST hasServiceTax
 
 -- Takes a list of (Name, BaseAmount) and Tax flags.
 -- Returns a list of (Name, FinalAmount) with tax added.
@@ -99,7 +92,7 @@ calculateGroupSplit :: [(String, Double)] -> Bool -> Bool -> [(String, Double)]
 calculateGroupSplit peopleAmounts hasSST hasServiceTax =
     let
         multiplier = calculateTaxMultiplier hasSST hasServiceTax
-        -- Helper to apply tax to a single tuple
+        -- Apply tax to a single tuple
         applyTax (name, amt) = (name, amt * multiplier)
     in
         map applyTax peopleAmounts
