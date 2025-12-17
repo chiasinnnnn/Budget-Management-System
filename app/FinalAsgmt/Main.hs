@@ -4,6 +4,7 @@ import System.IO
 -- import Data.List.Split (splitOn)
 import Text.Printf (printf)
 -- import Data.List (sortBy)
+import Text.Read (readMaybe)
 
 import Types
 import Logic 
@@ -21,17 +22,6 @@ main = do
     putStr "Enter your username to login: "
     username <- getLine
     
-    -- Load data from file
-    initialBudget <- loadBudget username
-    initialLimit <- loadLimit username 
-
-    putStrLn $ "Welcome, " ++ username ++ "!"
-    if initialLimit > 0
-        then printf "Your monthly budget is: RM %.2f\n" initialLimit
-        else putStrLn "No budget limit set."
-
-    -- Start the loop with loaded data
-    menuLoop username initialBudget initialLimit-- STEP 1: Check if New User
     userExists <- doesUserExist username
     
     if userExists
@@ -59,12 +49,7 @@ main = do
 
 -- Valid Limit Input
 askForLimitLoop :: IO Double
-askForLimitLoop = do
-    putStr "Enter Monthly Limit (RM): "
-    input <- getLine
-    -- Basic validation to ensure they enter a number
-    let limit = read input :: Double
-    return limit
+askForLimitLoop = getDoubleFromUser "Enter Monthly Limit (RM): "
 
 -- Menu loop with updated budget
 menuLoop :: String -> Budget -> Double -> IO ()
@@ -75,7 +60,7 @@ menuLoop username budget limit = do
     putStrLn "2. View All Expenses"
     putStrLn "3. View Spending Analysis"
     putStrLn "4. Split Bill Tool"
-    putStrLn "5. Set Monthly Budget"
+    putStrLn "5. Reset Monthly Budget"
     putStrLn "6. Save & Exit"
     putStrLn "================================="
     putStr   "Choose an option: "
@@ -112,11 +97,44 @@ menuLoop username budget limit = do
             putStrLn "Invalid option, please try again."
             menuLoop username budget limit
 
+-- Menu Error Handling
+getDoubleFromUser :: String -> IO Double
+getDoubleFromUser prompt = do
+    putStr prompt
+    input <- getLine
+    case readMaybe input of
+        Just number -> return number
+        Nothing     -> do
+            putStrLn "Error: Please enter a valid number (e.g. 12.50)"
+            getDoubleFromUser prompt
+
+-- Category Selection
+getCategoryFromUser :: IO Category
+getCategoryFromUser = do
+    putStrLn "Select Category:"
+    putStrLn "1. Food"
+    putStrLn "2. Grocery"
+    putStrLn "3. Transport"
+    putStrLn "4. Entertainment"
+    putStrLn "5. Study"
+    putStrLn "6. Others"
+    putStr   "Enter Option (1-6): "
+    
+    input <- getLine
+    case input of
+        "1" -> return Food
+        "2" -> return Grocery
+        "3" -> return Transport
+        "4" -> return Entertainment
+        "5" -> return Study
+        "6" -> return Others
+        _   -> do
+            putStrLn "Invalid option. Please try again."
+            getCategoryFromUser
+
 -- Calculate remaining for the menu header
 calculateRemaining :: Budget -> Double -> Double
-calculateRemaining budget limit =
-    let total = sum (map exAmount budget)
-    in limit - total
+calculateRemaining budget limit = limit - sum (map exAmount budget)
 
 -- View Expenses
 viewExpensesUI :: Budget -> IO ()
@@ -156,8 +174,8 @@ viewAnalysisUI budget limit = do
 splitBillUI :: String -> Budget -> IO Budget
 splitBillUI username currentBudget = do
     putStrLn "\n--- Split Bill Calculator ---"
-    putStrLn "A. Split Evenly (Total / No of People)"
-    putStrLn "B. Split Separately (Itemized)"
+    putStrLn "A. Split Evenly"
+    putStrLn "B. Split Separately"
     putStr   "Choose Mode (A/B): "
     mode <- getLine
     
@@ -170,10 +188,8 @@ splitBillUI username currentBudget = do
 -- Option A: Split Evenly
 splitEvenlyUI :: Budget -> IO Budget
 splitEvenlyUI budget = do
-    putStr "Total Amount: "
-    amtStr <- getLine
-    let amount = read amtStr :: Double
-    
+    amount <- getDoubleFromUser "Total Amount: "
+
     putStr "People Count: "
     peopleStr <- getLine
     let people = read peopleStr :: Int
@@ -190,8 +206,7 @@ splitSeparatelyUI :: String -> Budget -> IO Budget
 splitSeparatelyUI username budget = do
     -- STEP 1: Get Logged-in User's Amount DIRECTLY
     printf "Enter amount for YOU (%s): " username
-    userAmtStr <- getLine
-    let userAmt = read userAmtStr :: Double
+    userAmt <- getDoubleFromUser "Amount: "
     
     -- STEP 2: Get Others Recursively
     putStrLn "Enter others (Type 'done' to finish): "
@@ -202,22 +217,22 @@ splitSeparatelyUI username budget = do
     
     -- STEP 4: Calculate Results (Using Logic.hs functions)
     -- Calculate User's share
-    let myFinalShare = calculateIndividualShare userAmt sst svc
+    let myShare = calculateIndividualShare userAmt sst svc
     -- Calculate Others' share
-    let othersFinalShare = calculateGroupSplit othersList sst svc
+    let othersShare = calculateGroupSplit othersList sst svc
     
     putStrLn "\n--- Breakdown ---"
     -- Print User First
-    printf "%-10s : RM %.2f (YOU)\n" username myFinalShare
+    printf "%-10s : RM %.2f (YOU)\n" username myShare
     -- Print Others
-    mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) othersFinalShare
+    mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) othersShare
     
     -- STEP 5: Direct Save
     putStrLn "----------------------------------------"
-    printf "Do you want to save your share? (y/n): " myFinalShare
+    putStrLn "Save your share? (y/n): "
     ans <- getLine
     if ans == "y"
-        then doSaveInternal myFinalShare budget
+        then doSaveInternal myShare budget
         else return budget
 
 -- Get Inputs Loop
@@ -228,9 +243,8 @@ getMultipleInputs acc = do
     if name == "done"
         then return (reverse acc) -- Return accumulated list
         else do
-        putStr "Amount: "
-        amtStr <- getLine
-        getMultipleInputs ((name, read amtStr) : acc)
+        amt <- getDoubleFromUser "Amount: "
+        getMultipleInputs ((name, amt) : acc)
 
 -- Ask Taxes
 askTaxes :: IO (Bool, Bool)
@@ -269,9 +283,17 @@ addExpenseUI :: Budget -> IO Budget
 addExpenseUI currentBudget = do
     putStrLn "--- Add New Expense ---"
     
-    putStr "Enter Amount: "
-    amt <- getLine
-    doSaveInternal (read amt) currentBudget
+    amt <- getDoubleFromUser "Enter Amount: "
+    cat <- getCategoryFromUser
+
+    putStr "Enter Date (DD-MM-YYYY): "
+    date <- getLine
+    putStr "Enter Description: "
+    desc <- getLine
+    
+    let newExpense = Expense amt cat date desc
+    putStrLn "Expense added successfully!"
+    return (newExpense : currentBudget)
 
 -- Print expenses
 printExpense :: Expense -> IO ()
