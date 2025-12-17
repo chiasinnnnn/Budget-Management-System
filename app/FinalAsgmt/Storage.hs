@@ -12,7 +12,8 @@ getFileName username = username ++ "_budget.txt"
 -- Save Budget to Text File 
 saveBudget :: String -> Budget -> IO ()
 saveBudget username budget = do
-    putStrLn "Saving data... to " ++ file ++ "..."
+    let file = getFileName username
+    putStrLn $ "Saving data... to " ++ file ++ "..."
     writeFile file (show budget)
     putStrLn "Data saved successfully."
 
@@ -20,10 +21,10 @@ saveBudget username budget = do
 loadBudget :: String -> IO Budget
 loadBudget username = do
     let file = getFileName username
-    exists <- doesFileExist fileName
+    exists <- doesFileExist file
     if exists
         then do
-            contents <- readFile fileName
+            contents <- readFile file
             let budget = read contents :: Budget
             putStrLn $ "Welcome back, " ++ username ++ "! Data loaded."
             return budget
