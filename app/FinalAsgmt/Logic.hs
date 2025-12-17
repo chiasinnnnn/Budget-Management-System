@@ -54,3 +54,13 @@ checkBudgetStatus totalSpent limit
     | totalSpent > limit        = Just "CRITICAL: You have exceeded your budget!"
     | totalSpent > (limit * 0.8) = Just "WARNING: You have used over 80% of your budget."
     | otherwise                 = Nothing
+
+-- Function 5 : Split Bill Taxes
+-- Calculate Tax based on user inputs
+calculateTaxMultiplier :: Bool -> Bool -> Double
+calculateTaxMultiplier hasSST hasServiceTax =
+    let 
+        sst = if hasSST then 0.06 else 0.0
+        svc = if hasServiceTax then 0.10 else 0.0
+    in 
+        1.0 + sst + svc
