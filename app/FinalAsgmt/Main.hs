@@ -105,16 +105,76 @@ splitEvenlyUI budget = do
 -- Split Separately
 splitSeparatelyUI :: Budget -> IO Budget
 splitSeparatelyUI budget = do
-    putStr "Enter YOUR base spend amount: "
-    amtStr <- getLine
-    let amount = read amtStr :: Double
+    putStrLn "\n--- Itemized Bill Entry ---"
+    putStrLn "Enter items for each person. Type 'done' as name to finish."
     
-    (sst, svc) <- askTaxes
+    -- 1. Recursively get list of inputs from user
+    rawList <- getMultipleInputs []
     
-    let finalShare = calculateIndividualShare amount sst svc
-    
-    printf "\nYour total with tax is: RM %.2f\n" finalShare
-    askToSave budget finalShare
+    if null rawList
+        then do
+            putStrLn "No items entered."
+            return budget
+        else do
+            -- 2. Ask for Tax info once
+            (sst, svc) <- askTaxes
+            
+            -- 3. Calculate Final Totals using PURE Logic
+            let finalResult = calculateGroupSplit rawList sst svc
+            
+            putStrLn "\n--- Final Bill Breakdown ---"
+            mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) finalResult
+            
+            -- 4. Ask user to identify themselves to save THEIR share
+            saveMyShare budget finalResult
+
+-- | Recursive Helper: Get Inputs Loop
+-- Demonstrates: Recursion in IO
+getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
+getMultipleInputs acc = do
+    putStr "\nEnter Person Name (or 'done'): "
+    name <- getLine
+    if name == "done"
+        then return (reverse acc) -- Return accumulated list
+        else do
+            putStr ("Enter " ++ name ++ "'s Base Amount: ")
+            amtStr <- getLine
+            let amount = read amtStr :: Double
+            -- Recursive call adding new item to accumulator
+            getMultipleInputs ((name, amount) : acc)
+
+-- | Helper: Save My Share
+-- Looks up the user's name in the calculated list and saves it to the budget.
+saveMyShare :: Budget -> [(String, Double)] -> IO Budget
+saveMyShare budget groupTotals = do
+    putStrLn "----------------------------------------"
+    putStrLn "Do you want to save YOUR share to your history? (y/n)"
+    ans <- getLine
+    if ans == "y"
+        then do
+            putStr "Which name is yours? "
+            myName <- getLine
+            -- Check if name exists in the list (using standard 'lookup' function)
+            case lookup myName groupTotals of
+                Just myAmount -> do
+                    putStrLn $ "Found " ++ myName ++ " owing RM " ++ printf "%.2f" myAmount
+                    
+                    putStr "Enter Description (e.g., Dinner with Group): "
+                    desc <- getLine
+                    putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
+                    catStr <- getLine
+                    let cat = read catStr :: Category
+                    putStr "Enter Date (DD-MM-YYYY): "
+                    date <- getLine
+                    
+                    let newExpense = Expense myAmount cat date desc
+                    putStrLn "Saved successfully!"
+                    return (newExpense : budget)
+                    
+                Nothing -> do
+                    putStrLn "Name not found in the breakdown list. Nothing saved."
+                    return budget
+        else return budget
 
 -- Ask Taxes
 askTaxes :: IO (Bool, Bool)
