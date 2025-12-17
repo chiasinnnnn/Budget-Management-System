@@ -107,80 +107,42 @@ splitEvenlyUI budget = do
 splitSeparatelyUI :: String -> Budget -> IO Budget
 splitSeparatelyUI username budget = do
     putStrLn "\n--- Itemized Bill Entry ---"
-    putStrLn "Enter items for each person. Type 'done' as name to finish."
+    -- STEP 1: Get Logged-in User's Amount DIRECTLY
+    printf "Enter amount for YOU (%s): " username
+    userAmtStr <- getLine
+    let userAmt = read userAmtStr :: Double
     
-    -- 1. Recursively get list of inputs from user
-    rawList <- getMultipleInputs []
+    -- STEP 2: Get Others Recursively
+    putStrLn "Now enter items for others. Type 'done' as name to finish."
+    othersList <- getMultipleInputs []
     
-    if null rawList
-        then do
-            putStrLn "No items entered."
-            return budget
-        else do
-            -- 2. Ask for Tax info once
-            (sst, svc) <- askTaxes
-            
-            -- 3. Calculate Final Totals using PURE Logic
-            let finalResult = calculateGroupSplit rawList sst svc
-            
-            putStrLn "\n--- Final Bill Breakdown ---"
-            mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) finalResult
-            
-            -- 4. Pass username to save THEIR share
-            saveMyShareSmart username budget finalResult
-
--- Get Inputs Loop
-getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
-getMultipleInputs acc = do
-    putStr "\nEnter Person Name (or 'done'): "
-    name <- getLine
-    if name == "done"
-        then return (reverse acc) -- Return accumulated list
-        else do
-            putStr ("Enter " ++ name ++ "'s Base Amount: ")
-            amtStr <- getLine
-            let amount = read amtStr :: Double
-            -- Recursive call adding new item to accumulator
-            getMultipleInputs ((name, amount) : acc)
-
--- Save My Share
--- Looks up the user's name in the calculated list and saves it to the budget.
-saveMyShareSmart :: String -> Budget -> [(String, Double)] -> IO Budget
-saveMyShareSmart username budget groupTotals = do
+    -- STEP 3: Ask Taxes
+    (sst, svc) <- askTaxes
+    
+    -- STEP 4: Calculate Results (Using Logic.hs functions)
+    -- Calculate User's share
+    let myFinalShare = calculateIndividualShare userAmt sst svc
+    -- Calculate Others' share
+    let othersFinalShare = calculateGroupSplit othersList sst svc
+    
+    putStrLn "\n--- Final Bill Breakdown ---"
+    -- Print User First
+    printf "%-10s : RM %.2f (YOU)\n" username myFinalShare
+    -- Print Others
+    mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) othersFinalShare
+    
+    -- STEP 5: Direct Save
     putStrLn "----------------------------------------"
-    -- 1. Try to Auto-Detect
-    case lookup username groupTotals of
-        -- CASE A: We found 'Chia' in the list!
-        Just myAmount -> do
-            printf "Auto-detected your share (%s): RM %.2f\n" username myAmount
-            putStr "Save this to your history? (y/n): "
-            ans <- getLine
-            if ans == "y"
-                then doSaveInternal myAmount budget
-                else return budget
-        
-        -- CASE B: Username not found (Maybe you used a nickname?)
-        Nothing -> do
-            putStrLn $ "Your username '" ++ username ++ "' was not found in the list."
-            putStr "Did you enter a different name for yourself? (y/n): "
-            ans <- getLine
-            if ans == "y"
-                then do
-                    putStr "Which name is yours? "
-                    aliasName <- getLine
-                    case lookup aliasName groupTotals of
-                        Just amt -> do
-                            printf "Found '%s': RM %.2f\n" aliasName amt
-                            doSaveInternal amt budget
-                        Nothing -> do
-                            putStrLn "Name still not found. Returning to menu."
-                            return budget
-                else return budget
+    printf "Do you want to save your share (RM %.2f) to history? (y/n): " myFinalShare
+    ans <- getLine
+    if ans == "y"
+        then doSaveInternal myFinalShare budget
+        else return budget
 
--- Avoid code duplication
+-- Save to database
 doSaveInternal :: Double -> Budget -> IO Budget
 doSaveInternal amount budget = do
-    putStr "Enter Description: "
+    putStr "Enter Description (e.g., Lunch with Group): "
     desc <- getLine
     putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
     catStr <- getLine
