@@ -78,7 +78,10 @@ splitEvenly total people hasSST hasServiceTax =
 -- if split separately
 calculateIndividualShare :: Double -> Bool -> Bool -> Double
 calculateIndividualShare baseAmount hasSST hasServiceTax =
-    baseAmount * calculateTaxMultiplier hasSST hasServiceTax
+    let 
+        multiplier = calculateTaxMultiplier hasSST hasServiceTax
+    in 
+        baseAmount * multiplier
 
 -- Takes a list of (Name, BaseAmount) and Tax flags.
 -- Returns a list of (Name, FinalAmount) with tax added.
