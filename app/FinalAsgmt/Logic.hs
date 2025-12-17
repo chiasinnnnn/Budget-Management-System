@@ -61,6 +61,7 @@ generateReport budget =
 -- Check Budget Status
 checkBudgetStatus :: Double -> Double -> Maybe String
 checkBudgetStatus totalSpent limit
+    | limit == 0                = Nothing
     | totalSpent > limit        = Just "CRITICAL: You have exceeded your budget!"
     | totalSpent > (limit * 0.8) = Just "WARNING: You have used over 80% of your budget."
     | otherwise                 = Nothing
