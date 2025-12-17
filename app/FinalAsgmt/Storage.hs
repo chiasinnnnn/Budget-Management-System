@@ -54,3 +54,25 @@ doesUserExist :: String -> IO Bool
 doesUserExist username = do
     let file = getFileName username
     doesFileExist file
+
+-- Debt File Name
+getDebtFileName :: String -> String
+getDebtFileName username = username ++ "_debts.txt"
+
+-- Save Debts
+saveDebts :: String -> DebtList -> IO ()
+saveDebts username debts = do
+    let file = getDebtFileName username
+    writeFile file (show debts)
+    putStrLn "Debts updated."
+
+-- Load Debts
+loadDebts :: String -> IO DebtList
+loadDebts username = do
+    let file = getDebtFileName username
+    exists <- doesFileExist file
+    if exists
+        then do
+            contents <- readFile file
+            return (read contents :: DebtList)
+        else return []
