@@ -13,20 +13,23 @@ main :: IO ()
 main = do
     -- Setup buffering so prompts appear immediately
     hSetBuffering stdout NoBuffering
-    putStrLn "Welcome to SaveLah: A bugdeting app"
-    
-    -- Load data from file
-    initialBudget <- loadBudget
-
-    -- Start the loop with loaded data
-    menuLoop initialBudget
-
--- Menu loop with updated budget
-menuLoop :: Budget -> IO ()
-menuLoop budget = do
-    putStrLn "\n================================="
+    putStrLn "================================="
     putStrLn "      SaveLah : Budget App       "
     putStrLn "================================="
+
+    putStr "Enter your username to login: "
+    username <- getLine
+    
+    -- Load data from file
+    initialBudget <- loadBudget username
+
+    -- Start the loop with loaded data
+    menuLoop username initialBudget
+
+-- Menu loop with updated budget
+menuLoop :: String -> Budget -> IO ()
+menuLoop username budget = do
+    putStrLn $ "\n--- User: " ++ username ++ " ---"
     putStrLn "1. Add New Expense"
     putStrLn "2. View All Expenses"
     putStrLn "3. View Spending Analysis"
@@ -52,16 +55,16 @@ menuLoop budget = do
             
         "4" -> do
             splitBillUI
-            menuLoop budget
+            menuLoop username budget
             
         "5" -> do
             -- SAVE DATA: Write to file before exiting
-            saveBudget budget
+            saveBudget username budget
             putStrLn "Goodbye!."
         
         _   -> do
             putStrLn "\nInvalid option, please try again."
-            menuLoop budget
+            menuLoop username budget
 
 -- Split String
 splitBy :: Char -> String -> [String]
