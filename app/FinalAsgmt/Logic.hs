@@ -59,12 +59,11 @@ generateReport budget =
 
 -- Function 4 : Budget Check
 -- Check Budget Status
-checkBudgetStatus :: Double -> Double -> Maybe String
-checkBudgetStatus totalSpent limit
-    | limit == 0                = Nothing
-    | totalSpent > limit        = Just "CRITICAL: You have exceeded your budget!"
-    | totalSpent > (limit * 0.8) = Just "WARNING: You have used over 80% of your budget."
-    | otherwise                 = Nothing
+getBudgetStatus :: Double -> Double -> String
+getBudgetStatus totalSpent limit
+    | limit == 0 = "No budget limit set."
+    | totalSpent > limit = "CRITICAL: You are OVER budget by RM " ++ printf "%.2f" (totalSpent - limit)
+    | otherwise = "Budget Status: RM " ++ printf "%.2f" (limit - totalSpent) ++ " left."
 
 -- Function 5 : Split Bill Taxes
 -- Calculate Tax based on user inputs
