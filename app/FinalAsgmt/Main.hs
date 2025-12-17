@@ -62,43 +62,95 @@ menuLoop username budget = do
         "5" -> do
             -- SAVE DATA: Write to file before exiting
             saveBudget username budget
-            putStrLn "Goodbye!."
+            putStrLn "Goodbye!"
         
         _   -> do
-            putStrLn "\nInvalid option, please try again."
+            putStrLn "Invalid option, please try again."
             menuLoop username budget
 
--- Split String
-splitBy :: Char -> String -> [String]
-splitBy _ "" = []
-splitBy delimiter str = 
-    let (first, rest) = break (== delimiter) str
-    in first : case rest of
-        [] -> []
-        (_:x) -> splitBy delimiter x
-
--- Split Bill function
-splitBillUI :: IO ()
-splitBillUI = do
+-- Split Bill UI (Version 2)
+splitBillUI :: Budget -> IO Budget
+splitBillUI currentBudget = do
     putStrLn "\n--- Split Bill Calculator ---"
+    putStrLn "A. Split Evenly (e.g. Total / 3)"
+    putStrLn "B. Split Separately (Itemized)"
+    putStr   "Choose Mode (A/B): "
+    mode <- getLine
     
-    putStr "Enter Total Bill Amount (Exp. 50.00): "
-    amountStr <- getLine
-    let amount = read amountStr :: Double 
+    case mode of
+        "A" -> splitEvenlyUI currentBudget
+        "B" -> splitSeparatelyUI currentBudget
+        _   -> do 
+            putStrLn "Invalid mode."
+            return currentBudget
+
+-- Split Evenly
+splitEvenlyUI :: Budget -> IO Budget
+splitEvenlyUI budget = do
+    putStr "Enter Total Bill Amount: "
+    amtStr <- getLine
+    let amount = read amtStr :: Double
     
-    putStr "Enter Names (comma separated. Exp. Ali,Bob,Cathy): "
-    namesStr <- getLine
-    let names = splitBy "," namesStr 
+    putStr "How many people? "
+    peopleStr <- getLine
+    let people = read peopleStr :: Int
     
-    let result = calculateSplit amount names
+    (sst, svc) <- askTaxes
     
-    putStrLn "\n--- Amount Per Person ---"
-    mapM_ (\(name, share) -> printf "%-10s : RM %.2f\n" name share) result
+    let share = splitEvenly amount people sst svc
     
-    putStrLn "-------------------------"
-    putStrLn "Press Enter to return to menu..."
-    _ <- getLine
-    return ()
+    printf "\nEach person pays: RM %.2f\n" share
+    askToSave budget share
+
+-- Split Separately
+splitSeparatelyUI :: Budget -> IO Budget
+splitSeparatelyUI budget = do
+    putStr "Enter YOUR base spend amount: "
+    amtStr <- getLine
+    let amount = read amtStr :: Double
+    
+    (sst, svc) <- askTaxes
+    
+    let finalShare = calculateIndividualShare amount sst svc
+    
+    printf "\nYour total with tax is: RM %.2f\n" finalShare
+    askToSave budget finalShare
+
+-- Ask Taxes
+askTaxes :: IO (Bool, Bool)
+askTaxes = do
+    putStr "Add 6% SST? (y/n): "
+    sstInput <- getLine
+    putStr "Add 10% Service Tax? (y/n): "
+    svcInput <- getLine
+    let sst = sstInput == "y"
+    let svc = svcInput == "y"
+    return (sst, svc)
+
+-- Ask to save record
+askToSave :: Budget -> Double -> IO Budget
+askToSave currentBudget amount = do
+    putStr "\nDo you want to save THIS amount to your expenses? (y/n): "
+    ans <- getLine
+    if ans == "y"
+        then do
+            putStr "Enter Description (e.g., Lunch split): "
+            desc <- getLine
+            -- Auto-categorize as Food or Others? Let's assume Food for now or ask.
+            -- To keep it simple, we ask:
+            putStr "Enter Category (Food, Transport, Entertainment, Study, Others): "
+            catStr <- getLine
+            let cat = read catStr :: Category
+            
+            putStr "Enter Date (DD-MM-YYYY): "
+            date <- getLine
+            
+            let newExpense = Expense amount cat date desc
+            putStrLn "Saved to your records!"
+            return (newExpense : currentBudget)
+        else do
+            return currentBudget
+
 
 -- Add Expenses Function
 addExpenseUI :: Budget -> IO Budget
