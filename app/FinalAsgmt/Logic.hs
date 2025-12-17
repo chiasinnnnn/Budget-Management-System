@@ -1,6 +1,25 @@
 module Logic where
 import Types
 import Text.Printf
+import Data.List (sortBy)
+import Data.Ord (comparing)
+
+-- Sort Date
+-- Convert DD-MM-YYYY to YYYYMMDD
+comparableDate :: String -> String
+comparableDate dateStr =
+    let 
+        -- Manually split string to avoid needing external libraries
+        (day, rest) = break (== '-') dateStr
+        (month, rest2) = break (== '-') (drop 1 rest)
+        year = drop 1 rest2
+    in 
+        year ++ month ++ day
+
+-- Sort Budget by Date (Ascending)
+sortExpensesByDate :: Budget -> Budget
+sortExpensesByDate budget = 
+    sortBy (comparing (comparableDate . exDate)) budget
 
 -- Function 1 : Split Bill
 -- Split Bill Calculator
@@ -10,7 +29,6 @@ calculateSplit totalAmount names =
         -- Avoid division by zero
         count = length names 
         numberOfPeople = if count == 0 then 1 else fromIntegral count
-        
         sharePerPerson = totalAmount / numberOfPeople
     in 
         [(name, sharePerPerson) | name <- names]
@@ -20,21 +38,13 @@ calculateSplit totalAmount names =
 filterExpenses :: (Expense -> Bool) -> Budget -> Budget
 filterExpenses criteria list = filter criteria list
 
--- Filter by Category
-getByCategory :: Category -> Budget -> Budget
-getByCategory cat = filterExpenses (\e -> exCategory e == cat)
-
--- Filter by Minimum Amount (Show only expensive items)
-getByMinAmount :: Double -> Budget -> Budget
-getByMinAmount minAmt = filterExpenses (\e -> exAmount e >= minAmt)
-
 -- Function 3 : Analytic
 -- Filters the budget list by a specific category and sums the amounts.
 totalByCategory :: Category -> Budget -> Double
 totalByCategory targetCat budget = 
     let
         -- Get only the expenses for this category
-        targetExpenses = getByCategory targetCat budget
+        targetExpenses = filterExpenses (\e -> exCategory e == targetCat) budget
         
         -- Extract the amounts
         amounts = map exAmount targetExpenses
