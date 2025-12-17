@@ -1,7 +1,7 @@
 module Main where
 
 import System.IO
-import Data.List.Split (splitOn) 
+-- import Data.List.Split (splitOn)
 import Text.Printf (printf)
 
 import Types
@@ -15,10 +15,13 @@ main = do
     hSetBuffering stdout NoBuffering
     putStrLn "Welcome to SaveLah: A bugdeting app"
     
+    -- Load data from file
     initialBudget <- loadBudget
+
+    -- Start the loop with loaded data
     menuLoop initialBudget
 
--- Recursive function with updated budget
+-- Menu loop with updated budget
 menuLoop :: Budget -> IO ()
 menuLoop budget = do
     putStrLn "\n================================="
@@ -60,18 +63,27 @@ menuLoop budget = do
             putStrLn "\nInvalid option, please try again."
             menuLoop budget
 
+-- Split String
+splitBy :: Char -> String -> [String]
+splitBy _ "" = []
+splitBy delimiter str = 
+    let (first, rest) = break (== delimiter) str
+    in first : case rest of
+        [] -> []
+        (_:x) -> splitBy delimiter x
+
 -- Split Bill function
 splitBillUI :: IO ()
 splitBillUI = do
     putStrLn "\n--- Split Bill Calculator ---"
     
-    putStr "Enter Total Bill Amount (e.g., 50.00): "
+    putStr "Enter Total Bill Amount (Exp. 50.00): "
     amountStr <- getLine
     let amount = read amountStr :: Double 
     
-    putStr "Enter Names (comma separated, e.g., Ali,Bob,Cathy): "
+    putStr "Enter Names (comma separated. Exp. Ali,Bob,Cathy): "
     namesStr <- getLine
-    let names = splitOn "," namesStr 
+    let names = splitBy "," namesStr 
     
     let result = calculateSplit amount names
     
