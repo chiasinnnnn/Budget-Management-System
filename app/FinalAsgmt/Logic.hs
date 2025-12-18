@@ -1,96 +1,53 @@
 module Logic where
 
 import Types
-import Text.Printf
+
 import Data.List (sortBy)
 import Data.Ord (comparing)
-import Data.Time (parseTimeM, defaultTimeLocale, Day)
+import Data.Time.Format (parseTimeM, defaultTimeLocale)
+import Data.Time.Calendar (Day)
 
--- SORT DATE
--- Convert String t Date
-parseDate :: String -> Day
-parseDate str = 
-    case parseTimeM True defaultTimeLocale "%d-%m-%Y" str of
-        Just d  -> d
-        Nothing -> read "2000-01-01" :: Day
-
+-- | Sort Date
 -- Sort Budget by Date (Ascending)
 sortExpensesByDate :: Budget -> Budget
 sortExpensesByDate budget = 
-    sortBy (comparing (parseDate . exDate)) budget
+    sortBy (comparing (exDate)
 
--- Function 1 : Split Bill
--- Split Bill Calculator
-calculateSplit :: Double -> [String] -> [(String, Double)]
-calculateSplit totalAmount names = 
-    let 
-        -- Avoid division by zero
-        count = length names 
-        numberOfPeople = if count == 0 then 1 else fromIntegral count
-        sharePerPerson = totalAmount / numberOfPeople
-    in 
-        [(name, sharePerPerson) | name <- names]
-
--- Function 2 : Filtering
--- Filter Expenses
-filterExpenses :: (Expense -> Bool) -> Budget -> Budget
-filterExpenses criteria list = filter criteria list
-
--- Function 3 : Analytic
--- Filters the budget list by a specific category and sums the amounts.
-totalByCategory :: Category -> Budget -> Double
-totalByCategory targetCat budget = 
-    let
-        -- Get only the expenses for this category
-        targetExpenses = filterExpenses (\e -> exCategory e == targetCat) budget
-        
-        -- Extract the amounts
-        amounts = map exAmount targetExpenses
-    in
-        -- Sum them up
-        sum amounts
-
+-- | Analysis Function
 -- Full Report
 generateReport :: Budget -> [(Category, Double)]
 generateReport budget =
-    [ (cat, totalByCategory cat budget) | cat <- [Food .. Others] ]
+    let categories = [Food, Grocery, Transport, Entertainment, Study, Others]
+        calculateTotal cat = sum [exAmount e | e <- budget, exCategory e == cat]
+    in [(cat, calculateTotal cat) | cat <- categories, calculateTotal cat > 0]
 
--- Function 4 : Budget Check
 -- Check Budget Status
 getBudgetStatus :: Double -> Double -> String
 getBudgetStatus totalSpent limit
     | limit == 0 = "No budget limit set."
-    | totalSpent > limit = "CRITICAL: You are OVER budget by RM " ++ printf "%.2f" (totalSpent - limit)
+    | totalSpent > limit = "WARNING: You are OVER budget by RM " ++ printf "%.2f" (totalSpent - limit)
     | otherwise = "Budget Status: RM " ++ printf "%.2f" (limit - totalSpent) ++ " left."
 
--- Function 5 : Split Bill Taxes
+-- | Split Bill 
 -- Calculate Tax based on user inputs
-calculateTaxMultiplier :: Bool -> Bool -> Double
-calculateTaxMultiplier hasSST hasServiceTax =
-    let 
-        sst = if hasSST then 0.06 else 0.0
-        svc = if hasServiceTax then 0.10 else 0.0
-    in 
-        1.0 + sst + svc
+applyTax :: Double -> Bool -> Bool -> Double
+applyTax amount sst svc = 
+    let sstAmt = if sst then amount * 0.06 else 0
+        svcAmt = if svc then amount * 0.10 else 0
+    in amount + sstAmt + svcAmt
 
 -- if split evenly
 -- take total amount, no of peoples and taxes
 splitEvenly :: Double -> Int -> Bool -> Bool -> Double
-splitEvenly total people hasSST hasServiceTax =
-    (total * calculateTaxMultiplier hasSST hasServiceTax) / fromIntegral people
+splitEvenly total people sst svc = 
+    applyTax total sst svc / fromIntegral people
 
 -- if split separately
 calculateIndividualShare :: Double -> Bool -> Bool -> Double
-calculateIndividualShare baseAmount hasSST hasServiceTax =
-    baseAmount * calculateTaxMultiplier hasSST hasServiceTax
+calculateIndividualShare amount sst svc = applyTax amount sst svc
 
 -- Takes a list of (Name, BaseAmount) and Tax flags.
 -- Returns a list of (Name, FinalAmount) with tax added.
 calculateGroupSplit :: [(String, Double)] -> Bool -> Bool -> [(String, Double)]
-calculateGroupSplit peopleAmounts hasSST hasServiceTax =
-    let
-        multiplier = calculateTaxMultiplier hasSST hasServiceTax
-        -- Apply tax to a single tuple
-        applyTax (name, amt) = (name, amt * multiplier)
-    in
-        map applyTax peopleAmounts
+calculateGroupSplit ppeople sst svc = 
+    map (\(n, a) -> (n, applyTax a sst svc)) people
