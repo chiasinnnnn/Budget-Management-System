@@ -6,12 +6,20 @@ import Data.List (sortBy)
 import Data.Ord (comparing)
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day)
+import Text.Printf (printf)
 
 -- | Sort Date
 -- Sort Budget by Date (Ascending)
 sortExpensesByDate :: Budget -> Budget
 sortExpensesByDate budget = 
-    sortBy (comparing (exDate)
+    sortBy (comparing exDate) budget
+
+-- | Date Validation
+isValidDate :: String -> Bool
+isValidDate dateStr = 
+    case (parseTimeM True defaultTimeLocale "%d-%m-%Y" dateStr :: Maybe Day) of
+        Just _  -> True
+        Nothing -> False
 
 -- | Analysis Function
 -- Full Report
@@ -49,5 +57,5 @@ calculateIndividualShare amount sst svc = applyTax amount sst svc
 -- Takes a list of (Name, BaseAmount) and Tax flags.
 -- Returns a list of (Name, FinalAmount) with tax added.
 calculateGroupSplit :: [(String, Double)] -> Bool -> Bool -> [(String, Double)]
-calculateGroupSplit ppeople sst svc = 
+calculateGroupSplit people sst svc = 
     map (\(n, a) -> (n, applyTax a sst svc)) people
