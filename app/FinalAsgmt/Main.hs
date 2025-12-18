@@ -45,21 +45,18 @@ main = do
             -- Enter loop with empty budget and new limit and debts
             menuLoop username [] [] limit
 
--- Valid Limit Input
-askForLimitLoop :: IO Double
-askForLimitLoop = getDoubleFromUser "Enter Monthly Limit (RM): "
-
+-- | MENU LOOP
 -- Menu loop with updated budget
 menuLoop :: String -> Budget -> DebtList -> Double -> IO ()
 menuLoop username budget debts limit = do
     putStrLn $ "\n--- User: " ++ username ++ " ---"
-    printf "Budget Left: RM %.2f (Limit: RM %.2f)\n" (calculateRemaining budget limit) limit
+    printf "Budget Status: RM %.2f Left (Limit: RM %.2f)\n" remaining limit
     putStrLn "1. Add New Expense"
     putStrLn "2. View All Expenses"
     putStrLn "3. View Spending Analysis"
     putStrLn "4. Split Bill Tool"
-    putStrLn "5. Reset Monthly Budget"
-    putStrLn "6. View/Manage Debt"
+    putStrLn "5. View/Manage Debt"
+    putStrLn "6. Reset Monthly Budget"
     putStrLn "7. Save & Exit"
     putStrLn "================================="
     putStr   "Choose an option: "
@@ -101,16 +98,36 @@ menuLoop username budget debts limit = do
             putStrLn "Invalid option, please try again."
             menuLoop username budget debts limit
 
--- Menu Error Handling
-getDoubleFromUser :: String -> IO Double
-getDoubleFromUser prompt = do
+-- | ERROR HANDLING
+getPositiveDouble :: String -> IO Double
+getPositiveDouble prompt = do
     putStr prompt
     input <- getLine
     case readMaybe input of
-        Just number -> return number
-        Nothing     -> do
-            putStrLn "Error: Please enter a valid number (e.g. 12.50)"
-            getDoubleFromUser prompt
+        Just number | number > 0 -> return number
+        _ -> do
+            putStrLn "Error: Input must be a positive number (e.g., 15.50)."
+            getPositiveDouble prompt
+
+getDateFromUser :: IO String
+getDateFromUser = do
+    putStr "Enter Date (DD-MM-YYYY): "
+    input <- getLine
+    if isValidDate input
+        then return input
+        else do
+            putStrLn "Error: Format must be DD-MM-YYYY (e.g., 01-01-2025)."
+            getDateFromUser
+
+getNonEmptyString :: String -> IO String
+getNonEmptyString prompt = do
+    putStr prompt
+    input <- getLine
+    if null input || all (== ' ') input
+        then do
+            putStrLn "Error: This field cannot be empty."
+            getNonEmptyString prompt
+        else return input
 
 -- Category Selection
 getCategoryFromUser :: IO Category
@@ -132,24 +149,58 @@ getCategoryFromUser = do
         "4" -> return Entertainment
         "5" -> return Study
         "6" -> return Others
-        _   -> do
-            putStrLn "Invalid option. Please try again."
-            getCategoryFromUser
+        _   -> do { putStrLn "Invalid category selection."; getCategoryFromUser }
 
+-- Get Inputs Loop
+getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
+getMultipleInputs acc = do
+    name <- getLine
+    if name == "done"
+        then if null acc 
+             then do { putStrLn "Add at least one person before finishing."; putStr "Name: "; getMultipleInputs acc }
+             else return (reverse acc)
+        else if null name 
+             then do { putStr "Name cannot be empty. Name (or 'done'): "; getMultipleInputs acc }
+             else do
+                amt <- getPositiveDouble ("Amount for " ++ name ++ ": ")
+                putStr "Next Name (or 'done'): "
+                getMultipleInputs ((name, amt) : acc)
+
+getFixedNumberNames :: Int -> [String] -> IO [String]
+getFixedNumberNames 0 acc = return (reverse acc)
+getFixedNumberNames n acc = do
+    putStr $ "Enter Name (" ++ show n ++ " remaining): "
+    name <- getLine
+    if null name 
+        then do
+            putStrLn "Name cannot be empty."
+            getFixedNumberNames n acc
+        else getFixedNumberNames (n-1) (name : acc)
+
+-- | UI TOOLS
 -- Calculate remaining for the menu header
 calculateRemaining :: Budget -> Double -> Double
 calculateRemaining budget limit = limit - sum (map exAmount budget)
 
+-- Valid Limit Input
+askForLimitLoop :: IO Double
+askForLimitLoop = getPositiveDouble "Enter Monthly Limit (RM): "
+
+-- Add Expenses
+addExpenseUI :: Budget -> IO Budget
+addExpenseUI budget = do
+    putStrLn "\n--- New Expense Entry ---"
+    amt  <- getPositiveDouble "Amount: "
+    date <- getDateFromUser 
+    doSaveInternal amt date budget
+
 -- View Expenses
 viewExpensesUI :: Budget -> IO ()
 viewExpensesUI budget = do
-    putStrLn "\n--- Expenses (Sorted by Date) ---"
+    putStrLn "\n--- Expenses History (Sorted by Date) ---"
     if null budget
-        then putStrLn "No expenses recorded."
-        else do
-            -- USE THE LOGIC FUNCTION TO SORT
-            let sortedBudget = sortExpensesByDate budget
-            mapM_ printExpense sortedBudget
+        then putStrLn "No records found."
+        else mapM_ (\e -> printf "[%s] %-15s : RM %.2f (%s)\n" (exDate e) (show (exCategory e)) (exAmount e) (exDescription e)) (sortExpensesByDate budget)
     
     putStrLn "Press Enter to continue..."
     _ <- getLine
@@ -174,99 +225,9 @@ viewAnalysisUI budget limit = do
     putStrLn $ getBudgetStatus grandTotal limit
     putStrLn "-----------------------"
 
--- Split Bill UI (Version 3)
-splitBillUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
-splitBillUI username currentBudget currentDebts = do
-    putStrLn "\n--- Split Bill Calculator ---"
-    putStrLn "A. Split Evenly"
-    putStrLn "B. Split Separately"
-    putStr   "Choose Mode (A/B): "
-    mode <- getLine
-    
-    case mode of
-        "A" -> splitEvenlyUI currentBudget currentDebts
-        -- Pass Username to separate bill
-        "B" -> splitSeparatelyUI username currentBudget currentDebts
-        _   -> return (currentBudget, currentDebts)
-
--- Option A: Split Evenly
-splitEvenlyUI :: Budget -> DebtList -> IO (Budget, DebtList)
-splitEvenlyUI budget debts = do
-    amount <- getDoubleFromUser "Total Amount: "
-
-    putStr "People Count: "
-    peopleStr <- getLine
-    let people = read peopleStr :: Int
-    
-    (sst, svc) <- askTaxes
-    
-    let share = splitEvenly amount people sst svc
-    
-    printf "\nEach person pays: RM %.2f\n" share
-    newBudget <- askToSave budget share
-
-    -- Ask to save others debt
-    return (newBudget, debts)
-
--- Option B: Split Separately
-splitSeparatelyUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
-splitSeparatelyUI username budget debts = do
-    -- STEP 1: Get Logged-in User's Amount DIRECTLY
-    printf "Enter amount for YOU (%s): " username
-    userAmt <- getDoubleFromUser "Amount: "
-    
-    -- STEP 2: Get Others Recursively
-    putStrLn "Enter others (Type 'done' to finish): "
-    othersList <- getMultipleInputs []
-    
-    -- STEP 3: Ask Taxes
-    (sst, svc) <- askTaxes
-    
-    -- STEP 4: Calculate Results (Using Logic.hs functions)
-    -- Calculate User's share
-    let myShare = calculateIndividualShare userAmt sst svc
-    -- Calculate Others' share
-    let othersShare = calculateGroupSplit othersList sst svc
-    
-    putStrLn "\n--- Breakdown ---"
-    -- Print User First
-    printf "%-10s : RM %.2f (YOU)\n" username myShare
-    -- Print Others
-    mapM_ (\(name, total) -> printf "%-10s : RM %.2f\n" name total) othersShare
-    
-    -- STEP 5: Direct Save
-    putStrLn "----------------------------------------"
-    putStrLn "Save your share? (y/n): "
-    ans1 <- getLine
-    newBudget <- if ans1 == "y"
-        then doSaveInternal myShare budget
-        else return budget
-
-    -- STEP 6: Save Debts
-    putStrLn "Save others' amounts as DEBTS? (y/n)"
-    ans2 <- getLine
-    newDebts <- if ans2 == "y"
-        then do
-            putStr "Enter Date for these debts (DD-MM-YYYY): "
-            dDateStr <- getLine
-            -- Convert list of tuples [(Name, Amount)] into [Debt]
-            let newDebtItems = map (\(n, a) -> Debt n a dDateStr) othersShare
-            putStrLn "Debts recorded successfully!"
-            return (debts ++ newDebtItems)
-        else return debts
-        
-    return (newBudget, newDebts)
-
--- Get Inputs Loop
-getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
-getMultipleInputs acc = do
-    putStr "\nEnter Name (or 'done'): "
-    name <- getLine
-    if name == "done"
-        then return (reverse acc) -- Return accumulated list
-        else do
-        amt <- getDoubleFromUser "Amount: "
-        getMultipleInputs ((name, amt) : acc)
+    putStrLn "Press Enter to return..."
+    _ <- getLine
+    return ()
 
 -- Ask Taxes
 askTaxes :: IO (Bool, Bool)
@@ -277,75 +238,134 @@ askTaxes = do
     svc <- getLine
     return (sst == "y", svc == "y")
 
+getLinePrompt :: String -> IO String
+getLinePrompt p = putStr p >> getLine
+
 -- Ask to save record (Split Evenly)
-askToSave :: Budget -> Double -> IO Budget
-askToSave currentBudget amount = do
-    putStr "Save this amount? (y/n): "
+askToSave :: Budget -> Double -> String -> IO Budget
+askToSave budget amount date = do
+    putStr "Save this to your expenses? (y/n): "
     ans <- getLine
-    if ans == "y"
-        then doSaveInternal amount currentBudget
-        else return currentBudget
+    if ans == "y" 
+        then doSaveInternal amount date budget
+        else return budget
 
 -- Save to database
-doSaveInternal :: Double -> Budget -> IO Budget
-doSaveInternal amount budget = do
-    putStr "Enter Description: "
-    desc <- getLine
-    cat <- getCategoryFromUser 
-    putStr "Enter Date (DD-MM-YYYY): "
-    date <- getLine
+doSaveInternal :: Double -> String -> Budget -> IO Budget
+doSaveInternal amount date budget = do
+    desc <- getNonEmptyString "Description: "
+    cat  <- getCategoryFromUser
+    return (Expense amount cat date desc : budget)
+
+
+-- | SPLIT BILL
+-- Split Bill UI (Version 3)
+splitBillUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
+splitBillUI username budget debts = do
+    putStrLn "\n--- Split Bill Calculator ---"
+    putStrLn "1. Split Evenly"
+    putStrLn "2. Split Separately"
+    putStrLn "3. Back"
+    putStr   "Choose Mode: "
+    choice <- getLine
+    case choice of
+        "1" -> splitEvenlyUI budget debts 
+        "2" -> splitSeparatelyUI username budget debts
+        _   -> return (budget, debts)
+
+splitEvenlyUI :: Budget -> DebtList -> IO (Budget, DebtList)
+splitEvenlyUI budget debts = do
+    amount <- getPositiveDouble "Total Amount: "
     
-    let newExpense = Expense amount cat date desc
-    putStrLn "Saved successfully!"
-    return (newExpense : budget)
-
--- Add Expenses Function
-addExpenseUI :: Budget -> IO Budget
-addExpenseUI currentBudget = do
-    putStrLn "--- Add New Expense ---"
+    putStr "Total Number of people (including you): "
+    pplStr <- getLine
+    let people = readMaybe pplStr :: Maybe Int
     
-    amt <- getDoubleFromUser "Enter Amount: "
-    cat <- getCategoryFromUser
-
-    putStr "Enter Date (DD-MM-YYYY): "
-    date <- getLine
-    putStr "Enter Description: "
-    desc <- getLine
-    
-    let newExpense = Expense amt cat date desc
-    putStrLn "Expense added successfully!"
-    return (newExpense : currentBudget)
-
--- Print expenses
-printExpense :: Expense -> IO ()
-printExpense (Expense amt cat date desc) = 
-    printf "[%s] %-15s : RM %.2f (%s)\n" date (show cat) amt desc
-
--- Debt Management
-viewDebtsUI :: DebtList -> IO DebtList
-viewDebtsUI [] = do
-    putStrLn "\n--- Debt Tracker ---"
-    putStrLn "No one owes you money. Good news!"
-    putStrLn "Press Enter..."
-    _ <- getLine
-    return []
-
-viewDebtsUI debts = do
-    putStrLn "\n--- People Who Owe You Money ---"
-    let indexedDebts = zip [1..] debts
-    mapM_ (\(i, d) -> printf "%d. %-10s : RM %.2f (Date: %s)\n" (i::Int) (dName d) (dAmount d) (dDate d)) indexedDebts
-    
-    putStrLn "\nType the number to mark as PAID (delete), or '0' to go back:"
-    input <- getLine
-    case readMaybe input of
-        Just choice -> 
-            if choice > 0 && choice <= length debts
+    case people of
+        Nothing -> do { putStrLn "Invalid number."; return (budget, debts) }
+        Just p -> do
+            (sst, svc) <- askTaxes
+            let share = splitEvenly amount p sst svc
+            
+            printf ">>> Each person pays: RM %.2f\n" share
+            
+            -- FIX: Ask for DATE only once here
+            putStrLn "\n--- Saving Records ---"
+            txnDate <- getDateFromUser
+            
+            -- 1. Save YOUR share (Pass txnDate)
+            newBudget <- askToSave budget share txnDate
+            
+            -- 2. Save DEBTS for others (Reuse txnDate)
+            let debtorsCount = p - 1
+            if debtorsCount > 0 
                 then do
-                    let (before, after) = splitAt (choice - 1) debts
-                    let newDebts = before ++ drop 1 after
-                    putStrLn "Debt marked as PAID!"
-                    return newDebts
-                else return debts
-        Nothing -> do
-             putStrLn "Invalid number."
-             return debts
+                    putStrLn "--------------------------------"
+                    printf "Do you want to record debts for the other %d people? (y/n)\n" debtorsCount
+                    ans <- getLine
+                    newDebts <- if ans == "y"
+                        then do
+                            putStrLn "Enter the names of the people who owe you:"
+                            names <- getFixedNumberNames debtorsCount []
+                            
+                            -- Create debts using the SAME txnDate
+                            let newDebtItems = map (\n -> Debt n share txnDate) names
+                            printf "Recorded %d debts of RM %.2f each.\n" (length names) share
+                            return (debts ++ newDebtItems)
+                        else return debts
+                    return (newBudget, newDebts)
+                else do
+                    return (newBudget, debts)
+
+splitSeparatelyUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
+splitSeparatelyUI username budget debts = do
+    printf "Enter amount for YOU (%s)\n" username
+    uAmt <- getPositiveDouble ""
+    putStr "Enter names of others (type 'done' when finished):\nName: "
+    others <- getMultipleInputs []
+    (sst, svc) <- askTaxes
+    let myShare = calculateIndividualShare uAmt sst svc
+    let oShares = calculateGroupSplit others sst svc
+    
+    putStrLn "\n--- Calculated Shares ---"
+    printf "%-10s : RM %.2f (YOU)\n" username myShare
+    mapM_ (\(n, a) -> printf "%-10s : RM %.2f\n" n a) oShares
+    
+    putStrLn "\n--- Saving Records ---"
+    txnDate <- getDateFromUser
+    
+    putStr "Save YOUR share to history? (y/n): "
+    ans1 <- getLine
+    newB <- if ans1 == "y" 
+            then doSaveInternal myShare txnDate budget 
+            else return budget
+
+    putStr "Save others' shares as debts? (y/n): "
+    ans2 <- getLine
+    newD <- if ans2 == "y" 
+            then do
+                let newDebtItems = map (\(n, a) -> Debt n a txnDate) oShares
+                putStrLn "Debts recorded!"
+                return (debts ++ newDebtItems)
+            else return debts
+    return (newB, newD)
+
+-- | DEBT MANAGEMENT     
+-- View Debt
+viewDebtsUI :: DebtList -> IO DebtList
+viewDebtsUI [] = do { putStrLn "\nNo outstanding debts."; return [] }
+viewDebtsUI debts = do
+    putStrLn "\n--- Debt Tracker (Who owes you) ---"
+    mapM_ (\(i, d) -> printf "%d. %s owes RM %.2f (from %s)\n" (i::Int) (dName d) (dAmount d) (dDate d)) (zip [1..] debts)
+    
+    putStr "\nEnter number to clear (0 to BACK): "
+    sel <- getLine
+    case readMaybe sel of
+        Just 0 -> return debts -- Exit loop
+        Just n | n > 0 && n <= length debts -> do
+            let newDebts = take (n-1) debts ++ drop n debts
+            putStrLn ">>> Cleared successfully!"
+            viewDebtsUI newDebts -- RECURSIVE CALL: Show updated list immediately
+        _ -> do
+            putStrLn "Invalid number."
+            viewDebtsUI debts -- RECURSIVE CALL: Try again
