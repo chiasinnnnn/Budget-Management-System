@@ -1,26 +1,24 @@
 module Types where
 
--- For Grouping Purpose
+-- | Category of Expenses
 data Category = Food | Grocery | Transport | Entertainment | Study | Others
-    deriving (Show, Read, Eq, Enum) 
+    deriving (Show, Read, Eq, Ord) 
 
--- Record type
+-- | Expense Record
 data Expense = Expense {
     exAmount      :: Double,
     exCategory    :: Category,
     exDate        :: String,
     exDescription :: String
-} deriving (Show, Read, Eq)
-
--- Save in database as list
-type Budget = [Expense]
+} deriving (Show, Read)
 
 -- New Data Type: Debt
 data Debt = Debt {
     dName   :: String,
     dAmount :: Double,
     dDate   :: String
-} deriving (Show, Read, Eq)
+} deriving (Show, Read)
 
 -- Save this as a separate list
+type Budget = [Expense]
 type DebtList = [Debt]
