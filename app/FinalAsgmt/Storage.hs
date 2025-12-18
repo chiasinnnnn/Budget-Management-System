@@ -2,9 +2,12 @@ module Storage where
 
 import System.IO
 import System.Directory (doesFileExist) 
+-- Fixed Resource Busy Error
+import Control.Exception (evaluate)
 
 import Types
 
+-- | File Name 
 -- Create file name based on username
 getFileName :: String -> String
 getFileName username = username ++ "_budget.txt"
@@ -13,12 +16,24 @@ getFileName username = username ++ "_budget.txt"
 getLimitFileName :: String -> String
 getLimitFileName username = username ++ "_limit.txt"
 
+-- Debt File Name
+getDebtFileName :: String -> String
+getDebtFileName username = username ++ "_debts.txt"
+
+-- | File Reader
+-- Forces Haskell to read the full file and CLOSE it immediately.
+readStrict :: String -> IO String
+readStrict filepath = do
+    contents <- readFile filepath
+    _ <- evaluate (length contents) -- Force evaluation to close the file handle
+    return contents
+
+-- | Save and Load Data
 -- Save Budget to Text File 
 saveBudget :: String -> Budget -> IO ()
 saveBudget username budget = do
-    let file = getFileName username
-    writeFile file (show budget)
-    putStrLn "Data saved successfully."
+    writeFile (getFileName username) (show budget)
+    putStrLn "Data saved."
 
 -- Load Budget
 loadBudget :: String -> IO Budget
@@ -34,8 +49,7 @@ loadBudget username = do
 -- Save Limit 
 saveLimit :: String -> Double -> IO ()
 saveLimit username limit = do
-    let file = getLimitFileName username
-    writeFile file (show limit)
+    writeFile (getLimitFileName username) (show limit)
     putStrLn $ "Monthly limit set to RM " ++ show limit
 
 -- Load Limit
@@ -51,19 +65,12 @@ loadLimit username = do
 
 -- Check if User Exists
 doesUserExist :: String -> IO Bool
-doesUserExist username = do
-    let file = getFileName username
-    doesFileExist file
-
--- Debt File Name
-getDebtFileName :: String -> String
-getDebtFileName username = username ++ "_debts.txt"
+doesUserExist username = doesFileExist (getFileName username)
 
 -- Save Debts
 saveDebts :: String -> DebtList -> IO ()
 saveDebts username debts = do
-    let file = getDebtFileName username
-    writeFile file (show debts)
+    writeFile (getDebtFileName username) (show debts)
     putStrLn "Debts updated."
 
 -- Load Debts
