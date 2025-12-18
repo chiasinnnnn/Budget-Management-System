@@ -42,7 +42,7 @@ loadBudget username = do
     exists <- doesFileExist file
     if exists
         then do
-            contents <- readFile file
+            contents <- readStrict file
             return (read contents :: Budget)
         else return []
 
@@ -59,7 +59,7 @@ loadLimit username = do
     exists <- doesFileExist file
     if exists
         then do
-            contents <- readFile file
+            contents <- readStrict file
             return (read contents :: Double)
         else return 0.0 -- Default to 0 if no limit set
 
@@ -80,6 +80,6 @@ loadDebts username = do
     exists <- doesFileExist file
     if exists
         then do
-            contents <- readFile file
+            contents <- readStrict file
             return (read contents :: DebtList)
         else return []
