@@ -1,25 +1,23 @@
 module Logic where
+
 import Types
 import Text.Printf
 import Data.List (sortBy)
 import Data.Ord (comparing)
+import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
--- Sort Date
--- Convert DD-MM-YYYY to YYYYMMDD
-comparableDate :: String -> String
-comparableDate dateStr =
-    let 
-        -- Manually split string to avoid needing external libraries
-        (day, rest) = break (== '-') dateStr
-        (month, rest2) = break (== '-') (drop 1 rest)
-        year = drop 1 rest2
-    in 
-        year ++ month ++ day
+-- SORT DATE
+-- Convert String t Date
+parseDate :: String -> Day
+parseDate str = 
+    case parseTimeM True defaultTimeLocale "%d-%m-%Y" str of
+        Just d  -> d
+        Nothing -> read "2000-01-01" :: Day
 
 -- Sort Budget by Date (Ascending)
 sortExpensesByDate :: Budget -> Budget
 sortExpensesByDate budget = 
-    sortBy (comparing (comparableDate . exDate)) budget
+    sortBy (comparing (parseDate . exDate)) budget
 
 -- Function 1 : Split Bill
 -- Split Bill Calculator
