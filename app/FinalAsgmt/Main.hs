@@ -1,16 +1,15 @@
 module Main where
 
 import System.IO
--- import Data.List.Split (splitOn)
 import Text.Printf (printf)
--- import Data.List (sortBy)
+import Data.Monoid (mconcat)
 import Text.Read (readMaybe)
 
 import Types
 import Logic 
 import Storage 
 
--- Menu IO
+-- | Menu IO
 main :: IO ()
 main = do
     -- Setup buffering so prompts appear immediately
@@ -43,12 +42,13 @@ main = do
             saveLimit username limit
             
             -- Enter loop with empty budget and new limit and debts
-            menuLoop username [] [] limit
+            menuLoop username mempty mempty limit
 
 -- | MENU LOOP
 -- Menu loop with updated budget
 menuLoop :: String -> Budget -> DebtList -> Double -> IO ()
 menuLoop username budget debts limit = do
+    let remaining = calculateRemaining budget limit
     putStrLn $ "\n--- User: " ++ username ++ " ---"
     printf "Budget Status: RM %.2f Left (Limit: RM %.2f)\n" remaining limit
     putStrLn "1. Add New Expense"
@@ -81,13 +81,14 @@ menuLoop username budget debts limit = do
             menuLoop username newBudget newDebts limit 
             
         "5" -> do
+            newDebts <- viewDebtsUI debts
+            menuLoop username budget newDebts limit
+
+        "6" -> do
+            putStrLn "\n--- Reset Budget ---"
             newLimit <- askForLimitLoop
             saveLimit username newLimit
             menuLoop username budget debts newLimit
-
-        "6" -> do
-            newDebts <- viewDebtsUI debts
-            menuLoop username budget newDebts limit
 
         "7" -> do
             saveBudget username budget
@@ -99,12 +100,25 @@ menuLoop username budget debts limit = do
             menuLoop username budget debts limit
 
 -- | ERROR HANDLING
+calculateSum :: String -> Maybe Double
+calculateSum input = 
+    let 
+        step1 = map (\c -> if c == '+' then ' ' else c) input
+        step2 = mconcat $ map (\c -> if c == '-' then " -" else [c]) step1
+        parts = words step2
+        maybeNumbers = mapM readMaybe parts :: Maybe [Double]
+    in fmap sum maybeNumbers
+
 getPositiveDouble :: String -> IO Double
 getPositiveDouble prompt = do
     putStr prompt
     input <- getLine
-    case readMaybe input of
-        Just number | number > 0 -> return number
+    case calculateSum input of
+        Just number | number > 0 -> do
+            if any (`elem` "+-") input 
+                then printf "   [Math: %.2f]\n" number 
+                else return ()
+            return number
         _ -> do
             putStrLn "Error: Input must be a positive number (e.g., 15.50)."
             getPositiveDouble prompt
@@ -116,7 +130,7 @@ getDateFromUser = do
     if isValidDate input
         then return input
         else do
-            putStrLn "Error: Format must be DD-MM-YYYY (e.g., 01-01-2025)."
+            putStrLn "Error: Format must be DD-MM-YYYY (Exp., 01-01-2025)."
             getDateFromUser
 
 getNonEmptyString :: String -> IO String
@@ -190,7 +204,7 @@ askForLimitLoop = getPositiveDouble "Enter Monthly Limit (RM): "
 addExpenseUI :: Budget -> IO Budget
 addExpenseUI budget = do
     putStrLn "\n--- New Expense Entry ---"
-    amt  <- getPositiveDouble "Amount: "
+    amt  <- getPositiveDouble "Amount (Support + and -): "
     date <- getDateFromUser 
     doSaveInternal amt date budget
 
@@ -220,7 +234,7 @@ viewAnalysisUI budget limit = do
     putStrLn "-----------------------"
     printf "TOTAL SPENT     : RM %.2f\n" grandTotal
     
-    -- 3. Check Budget Health (Monad Usage)
+    -- 3. Check Budget Health 
     putStrLn "-----------------------"
     putStrLn $ getBudgetStatus grandTotal limit
     putStrLn "-----------------------"
@@ -232,10 +246,8 @@ viewAnalysisUI budget limit = do
 -- Ask Taxes
 askTaxes :: IO (Bool, Bool)
 askTaxes = do
-    putStr "Add 6% SST? (y/n): "
-    sst <- getLine
-    putStr "Add 10% Service Tax? (y/n): "
-    svc <- getLine
+    sst <- getLinePrompt "Include 6% SST? (y/n): "
+    svc <- getLinePrompt "Include 10% Service Charge? (y/n): "
     return (sst == "y", svc == "y")
 
 getLinePrompt :: String -> IO String
@@ -275,7 +287,7 @@ splitBillUI username budget debts = do
 
 splitEvenlyUI :: Budget -> DebtList -> IO (Budget, DebtList)
 splitEvenlyUI budget debts = do
-    amount <- getPositiveDouble "Total Amount: "
+    amount <- getPositiveDouble "Total Amount (Support + and -): "
     
     putStr "Total Number of people (including you): "
     pplStr <- getLine
@@ -306,12 +318,12 @@ splitEvenlyUI budget debts = do
                     newDebts <- if ans == "y"
                         then do
                             putStrLn "Enter the names of the people who owe you:"
-                            names <- getFixedNumberNames debtorsCount []
+                            names <- getFixedNumberNames debtorsCount mempty 
                             
                             -- Create debts using the SAME txnDate
                             let newDebtItems = map (\n -> Debt n share txnDate) names
                             printf "Recorded %d debts of RM %.2f each.\n" (length names) share
-                            return (debts ++ newDebtItems)
+                            return (debts <> newDebtItems)
                         else return debts
                     return (newBudget, newDebts)
                 else do
@@ -322,7 +334,7 @@ splitSeparatelyUI username budget debts = do
     printf "Enter amount for YOU (%s)\n" username
     uAmt <- getPositiveDouble ""
     putStr "Enter names of others (type 'done' when finished):\nName: "
-    others <- getMultipleInputs []
+    others <- getMultipleInputs mempty
     (sst, svc) <- askTaxes
     let myShare = calculateIndividualShare uAmt sst svc
     let oShares = calculateGroupSplit others sst svc
@@ -363,9 +375,10 @@ viewDebtsUI debts = do
     case readMaybe sel of
         Just 0 -> return debts -- Exit loop
         Just n | n > 0 && n <= length debts -> do
-            let newDebts = take (n-1) debts ++ drop n debts
+            let (before, after) = splitAt (n-1) debts
+            let newDebts = before <> drop 1 after
             putStrLn ">>> Cleared successfully!"
-            viewDebtsUI newDebts -- RECURSIVE CALL: Show updated list immediately
+            viewDebtsUI newDebts
         _ -> do
             putStrLn "Invalid number."
-            viewDebtsUI debts -- RECURSIVE CALL: Try again
+            viewDebtsUI debts --Try Again
