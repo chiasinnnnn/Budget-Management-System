@@ -4,10 +4,13 @@ import System.IO
 import System.Directory (doesFileExist) 
 -- Fixed Resource Busy Error
 import Control.Exception (evaluate)
+import Text.Read (readMaybe)
 
 import Types
 
--- | File Name 
+-- ==========================
+-- File Name 
+-- ==========================
 -- Create file name based on username
 getFileName :: String -> String
 getFileName username = username ++ "_budget.txt"
@@ -20,7 +23,9 @@ getLimitFileName username = username ++ "_limit.txt"
 getDebtFileName :: String -> String
 getDebtFileName username = username ++ "_debts.txt"
 
--- | File Reader
+-- ==========================
+-- File Reader
+-- ==========================
 -- Forces Haskell to read the full file and CLOSE it immediately.
 readStrict :: String -> IO String
 readStrict filepath = do
@@ -28,7 +33,9 @@ readStrict filepath = do
     _ <- evaluate (length contents) -- Force evaluation to close the file handle
     return contents
 
--- | Save and Load Data
+-- ==========================
+-- Save and Load Data
+-- ==========================
 -- Save Budget to Text File 
 saveBudget :: String -> Budget -> IO ()
 saveBudget username budget = do
@@ -43,7 +50,9 @@ loadBudget username = do
     if exists
         then do
             contents <- readStrict file
-            return (read contents :: Budget)
+            case readMaybe contents of
+                Just b  -> return b
+                Nothing -> return []
         else return []
 
 -- Save Limit 
@@ -60,8 +69,10 @@ loadLimit username = do
     if exists
         then do
             contents <- readStrict file
-            return (read contents :: Double)
-        else return 0.0 -- Default to 0 if no limit set
+            case readMaybe contents of
+                Just l  -> return l
+                Nothing -> return 0.0
+        else return 0.0
 
 -- Check if User Exists
 doesUserExist :: String -> IO Bool
@@ -80,6 +91,7 @@ loadDebts username = do
     exists <- doesFileExist file
     if exists
         then do
-            contents <- readStrict file
-            return (read contents :: DebtList)
+            case readMaybe contents of
+                Just d  -> return d
+                Nothing -> return []
         else return []
