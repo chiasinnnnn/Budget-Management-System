@@ -94,7 +94,7 @@ menuLoop username budget debts limit = do
 
         "7" -> do
             putStrLn "\n--- Reset Budget ---"
-            newLimit <- getPositiveDouble "Enter New Monthly Limit (RM) or 'q': "
+            newLimit <- getPositiveDouble "Enter New Monthly Limit (RM) or 'q' to cancel: "
             if newLimit == -1.0 
                 then do
                     putStrLn "Cancelled. Keeping old limit."
@@ -145,7 +145,7 @@ getPositiveDouble prompt = do
     input <- getLine
     if input == "q" then return (-1.0) -- Signal to quit
     else case calculateSum input of
-        Just number | number > 0 -> do
+        Just number | number >= 0 -> do
             if any (`elem` "+-") input 
                 then printf "   [Math: %.2f]\n" number 
                 else return ()
@@ -299,37 +299,57 @@ editExpenseUI :: Budget -> IO Budget
 editExpenseUI budget = do
     putStrLn "\n--- Edit Expense ---"
     if null budget 
-        then do 
-            putStrLn "No records to edit."
-            return budget 
+        then do { putStrLn "No records to edit."; return budget } 
         else do
             mapM_ (\(i, e) -> printf "%d. %s - RM %.2f (%s)\n" (i::Int) (exDate e) (exAmount e) (exDescription e)) (zip [1..] budget)
             
-            putStr "Enter number to edit (or 'q' to cancel): "
+            putStr "Enter number to edit (or 'q'): "
             choice <- getLine
             case readMaybe choice of
                 Nothing -> return budget
                 Just n | n > 0 && n <= length budget -> do
                     let oldExp = budget !! (n-1)
-                    putStrLn $ "Editing: " ++ exDescription oldExp ++ " (RM " ++ show (exAmount oldExp) ++ ")"
+                    putStrLn $ "\nEditing Item: " ++ exDescription oldExp
+                    putStrLn "1. Edit Amount"
+                    putStrLn "2. Edit Date"
+                    putStrLn "3. Edit Description"
+                    putStrLn "4. Cancel"
+                    putStr "Choose field: "
                     
-                    putStr "New Amount (Enter to keep): "
-                    amtStr <- getLine
-                    newAmt <- if null amtStr then return (exAmount oldExp) else return (read amtStr)
-                    
-                    putStr "New Date (Enter to keep): "
-                    dateStr <- getLine
-                    newDate <- if null dateStr then return (exDate oldExp) else return dateStr
+                    field <- getLine
+                    case field of
+                        "1" -> do
+                            putStr "Enter New Amount (or Enter to keep): "
+                            amtStr <- getLine
+                            newAmt <- if null amtStr 
+                                        then return (exAmount oldExp) 
+                                        else case calculateSum amtStr of
+                                            Just val -> return val
+                                            Nothing -> do { putStrLn "Invalid number. Keeping old."; return (exAmount oldExp) }
+                            
+                            let newExp = oldExp { exAmount = newAmt }
+                            return (replaceAtIndex (n-1) newExp budget)
+                        
+                        "2" -> do
+                            newDate <- getDateFromUser
+                            if newDate == "q" 
+                                then return budget
+                                else do
+                                    let newExp = oldExp { exDate = newDate }
+                                    return (replaceAtIndex (n-1) newExp budget)
 
-                    putStr "New Description (Enter to keep): "
-                    descStr <- getLine
-                    newDesc <- if null descStr then return (exDescription oldExp) else return descStr
+                        "3" -> do
+                            newDesc <- getNonEmptyString "Enter New Description: "
+                            if newDesc == "q" 
+                                then return budget
+                                else do
+                                    let newExp = oldExp { exDescription = newDesc }
+                                    return (replaceAtIndex (n-1) newExp budget)
+                        
+                        _ -> do
+                            putStrLn "Edit Cancelled."
+                            return budget
 
-                    let newExp = Expense newAmt (exCategory oldExp) newDate newDesc
-                    let newBudget = replaceAtIndex (n-1) newExp budget
-                    
-                    putStrLn "Expense Updated!"
-                    return newBudget
                 _ -> do
                     putStrLn "Invalid number."
                     return budget
