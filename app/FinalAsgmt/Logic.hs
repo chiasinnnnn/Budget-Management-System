@@ -7,27 +7,40 @@ import Data.Ord (comparing)
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day)
 import Text.Printf (printf)
+import Control.Monad (liftM2)
 
--- | Sort Date
--- Sort Budget by Date (Ascending)
-sortExpensesByDate :: Budget -> Budget
-sortExpensesByDate budget = 
-    sortBy (comparing exDate) budget
+-- ==========================
+-- Error Handling
+-- ==========================
+validateEntry :: Double -> String -> Either String Double
+validateEntry amount dateStr
+    | amount <= 0 = Left "Error: Amount must be positive."
+    | not (isValidDate dateStr) = Left "Error: Invalid date format (DD-MM-YYYY)."
+    | otherwise = Right amount
 
--- | Date Validation
+-- ==========================
+-- Date Validation
+-- ==========================
 isValidDate :: String -> Bool
 isValidDate dateStr = 
     case (parseTimeM True defaultTimeLocale "%d-%m-%Y" dateStr :: Maybe Day) of
         Just _  -> True
         Nothing -> False
 
--- | Analysis Function
+-- ==========================
+-- Analysis Function
+-- ==========================
 -- Full Report
 generateReport :: Budget -> [(Category, Double)]
 generateReport budget =
     let categories = [Food, Grocery, Transport, Entertainment, Study, Others]
         calculateTotal cat = sum [exAmount e | e <- budget, exCategory e == cat]
     in [(cat, calculateTotal cat) | cat <- categories, calculateTotal cat > 0]
+
+-- Sort Budget by Date (Ascending)
+sortExpensesByDate :: Budget -> Budget
+sortExpensesByDate budget = 
+    sortBy (comparing exDate) budget
 
 -- Check Budget Status
 getBudgetStatus :: Double -> Double -> String
@@ -36,13 +49,19 @@ getBudgetStatus totalSpent limit
     | totalSpent > limit = "WARNING: You are OVER budget by RM " ++ printf "%.2f" (totalSpent - limit)
     | otherwise = "Budget Status: RM " ++ printf "%.2f" (limit - totalSpent) ++ " left."
 
--- | Split Bill 
+-- ==========================
+-- Split Bill 
+-- ==========================
 -- Calculate Tax based on user inputs
 applyTax :: Double -> Bool -> Bool -> Double
 applyTax amount sst svc = 
     let sstAmt = if sst then amount * 0.06 else 0
         svcAmt = if svc then amount * 0.10 else 0
     in amount + sstAmt + svcAmt
+
+-- Handle Maybe Error
+calculateTaxSafe :: Maybe Double -> Maybe Double -> Maybe Double
+calculateTaxSafe val1 val2 = liftM2 (+) val1 val2
 
 -- if split evenly
 -- take total amount, no of peoples and taxes
