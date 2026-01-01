@@ -1,0 +1,22 @@
+cabal-version:       2.4
+name:                SaveLah
+version:             0.1.0.0
+build-type:          Simple
+author:              Chia
+maintainer:          teohchiasin@gmailcaba.com
+
+executable SaveLah
+  main-is:             Main.hs
+  
+  -- These are your other files
+  other-modules:       Logic, 
+                       Types, 
+                       Storage
+  
+  -- Haskell defaults
+  default-language:    Haskell2010
+  
+  -- Libraries needed for your imports
+  build-depends:       base >= 4.7 && < 5,
+                       time,
+                       directory
