@@ -57,10 +57,11 @@ menuLoop username budget debts limit = do
     putStrLn "1. Add New Expense"
     putStrLn "2. View All Expenses"
     putStrLn "3. View Spending Analysis"
-    putStrLn "4. Split Bill Tool"
-    putStrLn "5. View/Manage Debt"
-    putStrLn "6. Reset Monthly Budget"
-    putStrLn "7. Save & Exit"
+    putStrLn "4. Edit Expense"
+    putStrLn "5. Split Bill Tool"
+    putStrLn "6. View/Manage Debt"
+    putStrLn "7. Reset Monthly Budget"
+    putStrLn "8. Save & Exit"
     putStrLn "================================="
     putStr   "Choose an option: "
     
@@ -78,22 +79,26 @@ menuLoop username budget debts limit = do
         "3" -> do
             viewAnalysisUI budget limit
             menuLoop username budget debts limit
-            
+
         "4" -> do
+            newBudget <- editExpenseUI budget
+            menuLoop username newBudget debts limit
+
+        "5" -> do
             (newBudget, newDebts) <- splitBillUI username budget debts
             menuLoop username newBudget newDebts limit 
             
-        "5" -> do
+        "6" -> do
             newDebts <- viewDebtsUI debts
             menuLoop username budget newDebts limit
 
-        "6" -> do
+        "7" -> do
             putStrLn "\n--- Reset Budget ---"
             newLimit <- askForLimitLoop
             saveLimit username newLimit
             menuLoop username budget debts newLimit
 
-        "7" -> do
+        "8" -> do
             saveBudget username budget
             saveDebts username debts
             putStrLn "All data saved. Goodbye!"
@@ -133,57 +138,66 @@ getPositiveDouble :: String -> IO Double
 getPositiveDouble prompt = do
     putStr prompt
     input <- getLine
-    case calculateSum input of
+    if input == "q" then return (-1.0) -- Signal to quit
+    else case calculateSum input of
         Just number | number > 0 -> do
             if any (`elem` "+-") input 
                 then printf "   [Math: %.2f]\n" number 
                 else return ()
             return number
         _ -> do
-            putStrLn "Error: Input must be a positive number (e.g., 15.50)."
+            putStrLn "Error: Invalid number. (Type 'q' to cancel)"
             getPositiveDouble prompt
 
 getDateFromUser :: IO String
 getDateFromUser = do
     putStr "Enter Date (DD-MM-YYYY): "
     input <- getLine
-    if isValidDate input
+    if input == "q" then return "q"
+    else if isValidDate input
         then return input
         else do
-            putStrLn "Error: Format must be DD-MM-YYYY (Exp., 01-01-2025)."
+            putStrLn "Error: Format must be DD-MM-YYYY."
             getDateFromUser
 
 getNonEmptyString :: String -> IO String
 getNonEmptyString prompt = do
     putStr prompt
     input <- getLine
-    if null input || all (== ' ') input
+    if input == "q" then return "q" -- Quit signal
+    else if null input || all (== ' ') input
         then do
             putStrLn "Error: This field cannot be empty."
             getNonEmptyString prompt
         else return input
 
--- Category Selection
-getCategoryFromUser :: IO Category
-getCategoryFromUser = do
-    putStrLn "Select Category:"
-    putStrLn "1. Food"
-    putStrLn "2. Grocery"
-    putStrLn "3. Transport"
-    putStrLn "4. Entertainment"
-    putStrLn "5. Study"
-    putStrLn "6. Others"
-    putStr   "Enter Option (1-6): "
-    
+-- Validate Yes/No inputs 
+askYesNo :: String -> IO Bool
+askYesNo prompt = do
+    putStr prompt
     input <- getLine
     case input of
-        "1" -> return Food
-        "2" -> return Grocery
-        "3" -> return Transport
-        "4" -> return Entertainment
-        "5" -> return Study
-        "6" -> return Others
-        _   -> do { putStrLn "Invalid category selection."; getCategoryFromUser }
+        "y" -> return True
+        "n" -> return False
+        _   -> do
+            putStrLn "Invalid input. Please type 'y' or 'n'."
+            askYesNo prompt
+
+-- Category Selection
+getCategoryFromUser :: IO (Maybe Category)
+getCategoryFromUser = do
+    putStrLn "Select Category: 1.Food 2.Grocery 3.Transport 4.Entertainment 5.Study 6.Others"
+    putStr "Enter Option (or 'q'): "
+    input <- getLine
+    case input of
+        "q" -> return Nothing
+        "1" -> return (Just Food)
+        "2" -> return (Just Grocery)
+        "3" -> return (Just Transport)
+        "4" -> return (Just Entertainment)
+        "5" -> return (Just Study)
+        "6" -> return (Just Others)
+        _   -> do { putStrLn "Invalid."; getCategoryFromUser }
 
 -- Get Inputs Loop
 getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
@@ -265,6 +279,47 @@ viewAnalysisUI budget limit = do
     _ <- getLine
     return ()
 
+-- Edit Expense
+editExpenseUI :: Budget -> IO Budget
+editExpenseUI budget = do
+    putStrLn "\n--- Edit Expense ---"
+    if null budget 
+        then do 
+            putStrLn "No records to edit."
+            return budget 
+        else do
+            -- FIX: Indentation is now strict inside the else block
+            mapM_ (\(i, e) -> printf "%d. %s - RM %.2f (%s)\n" (i::Int) (exDate e) (exAmount e) (exDescription e)) (zip [1..] budget)
+            
+            putStr "Enter number to edit (or 'q' to cancel): "
+            choice <- getLine
+            case readMaybe choice of
+                Nothing -> return budget
+                Just n | n > 0 && n <= length budget -> do
+                    let oldExp = budget !! (n-1)
+                    putStrLn $ "Editing: " ++ exDescription oldExp ++ " (RM " ++ show (exAmount oldExp) ++ ")"
+                    
+                    putStr "New Amount (Enter to keep): "
+                    amtStr <- getLine
+                    newAmt <- if null amtStr then return (exAmount oldExp) else return (read amtStr)
+                    
+                    putStr "New Date (Enter to keep): "
+                    dateStr <- getLine
+                    newDate <- if null dateStr then return (exDate oldExp) else return dateStr
+
+                    putStr "New Description (Enter to keep): "
+                    descStr <- getLine
+                    newDesc <- if null descStr then return (exDescription oldExp) else return descStr
+
+                    let newExp = Expense newAmt (exCategory oldExp) newDate newDesc
+                    let newBudget = replaceAtIndex (n-1) newExp budget
+                    
+                    putStrLn "Expense Updated!"
+                    return newBudget
+                _ -> do
+                    putStrLn "Invalid number."
+                    return budget
+
 -- Ask Taxes
 askTaxes :: IO (Bool, Bool)
 askTaxes = do
@@ -288,8 +343,13 @@ askToSave budget amount date = do
 doSaveInternal :: Double -> String -> Budget -> IO Budget
 doSaveInternal amount date budget = do
     desc <- getNonEmptyString "Description: "
-    cat  <- getCategoryFromUser
-    return (Expense amount cat date desc : budget)
+    if desc == "q" 
+        then return budget 
+        else do
+            maybeCat  <- getCategoryFromUser
+            case maybeCat of
+                Nothing -> return budget
+                Just cat -> return (Expense amount cat date desc : budget)
 
 -- ==========================================
 -- SPLIT BILL
