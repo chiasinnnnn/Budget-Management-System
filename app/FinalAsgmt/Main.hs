@@ -113,23 +113,24 @@ menuLoop username budget debts limit = do
             menuLoop username budget debts limit
 
 -- ==========================================
--- ASK INPUT 
--- ==========================================
--- Ask -> Get Input -> Validate
-askAndGet :: String -> IO String
-askAndGet prompt = putStr prompt >> getLine
-
-validateNonEmpty :: String -> IO String
-validateNonEmpty s 
-    | null s = putStrLn "Error: Empty input." >> return "ERROR"
-    | otherwise = return s
-
-safePrompt :: String -> IO String
-safePrompt = askAndGet >=> validateNonEmpty
-
--- ==========================================
 -- ERROR HANDLING
 -- ==========================================
+-- Remove accidental space
+trim :: String -> String
+trim = dropWhileEnd isSpace . dropWhile isSpace
+
+-- Valid y/n Input
+askYesNo :: String -> IO Bool
+askYesNo prompt = do
+    putStr prompt
+    input <- getLine
+    case input of
+        "y" -> return True
+        "n" -> return False
+        _   -> do
+            putStrLn "Invalid input. Please type 'y' or 'n'."
+            askYesNo prompt
+
 calculateSum :: String -> Maybe Double
 calculateSum input = 
     let 
@@ -142,7 +143,8 @@ calculateSum input =
 getPositiveDouble :: String -> IO Double
 getPositiveDouble prompt = do
     putStr prompt
-    input <- getLine
+    rawInput <- getLine
+    let input = trim rawInput -- Trim spaces
     if input == "q" then return (-1.0) -- Signal to quit
     else case calculateSum input of
         Just number | number >= 0 -> do
@@ -156,8 +158,9 @@ getPositiveDouble prompt = do
 
 getDateFromUser :: IO String
 getDateFromUser = do
-    putStr "Enter Date (DD-MM-YYYY): "
-    input <- getLine
+    putStr "Enter Date (DD-MM-YYYY) or 'q' to cancel: "
+    rawInput <- getLine
+    let input = trim rawInput
     if input == "q" then return "q"
     else if isValidDate input
         then return input
@@ -168,7 +171,8 @@ getDateFromUser = do
 getNonEmptyString :: String -> IO String
 getNonEmptyString prompt = do
     putStr prompt
-    input <- getLine
+    rawInput <- getLine
+    let input = trim rawInput
     if input == "q" then return "q" -- Quit signal
     else if null input || all (== ' ') input
         then do
@@ -176,28 +180,13 @@ getNonEmptyString prompt = do
             getNonEmptyString prompt
         else return input
 
--- Validate Yes/No inputs 
-askYesNo :: String -> IO Bool
-askYesNo prompt = do
-    putStr prompt
-    input <- getLine
-    case input of
-        "y" -> return True
-        "n" -> return False
-        _   -> do
-            putStrLn "Invalid input. Please type 'y' or 'n'."
-            askYesNo prompt
-
--- Remove spaces 
-trim :: String -> String
-trim = dropWhileEnd isSpace . dropWhile isSpace
-
 -- Category Selection
 getCategoryFromUser :: IO (Maybe Category)
 getCategoryFromUser = do
     putStrLn "Select Category: 1.Food 2.Grocery 3.Transport 4.Entertainment 5.Study 6.Others"
-    putStr "Enter Option (or 'q'): "
-    input <- getLine
+    putStr "Enter Option (or 'q' to cancel): "
+    rawInput <- getLine
+    let input = trim rawInput
     case input of
         "q" -> return Nothing
         "1" -> return (Just Food)
@@ -220,18 +209,20 @@ getMultipleInputs acc = do
              then do { putStr "Name cannot be empty. Name (or 'done'): "; getMultipleInputs acc }
              else do
                 amt <- getPositiveDouble ("Amount for " ++ name ++ ": ")
-                putStr "Next Name (or 'done'): "
-                getMultipleInputs ((name, amt) : acc)
+                if amt == -1.0 
+                    then do { putStrLn "Input cancelled."; return [] }
+                    else do
+                        putStr "Next Name (or 'done'): "
+                        getMultipleInputs ((name, amt) : acc)
 
 getFixedNumberNames :: Int -> [String] -> IO [String]
 getFixedNumberNames 0 acc = return (reverse acc)
 getFixedNumberNames n acc = do
-    putStr $ "Enter Name (" ++ show n ++ " remaining): "
+    putStr $ "Enter Name (" ++ show n ++ " remaining) or 'q' to cancel: "
     name <- getLine
-    if null name 
-        then do
-            putStrLn "Name cannot be empty."
-            getFixedNumberNames n acc
+    if name == "q" then return [] 
+    else if null name 
+        then do { putStrLn "Empty name."; getFixedNumberNames n acc }
         else getFixedNumberNames (n-1) (name : acc)
 
 -- ==========================================
@@ -254,10 +245,25 @@ askForLimitLoop = do
 -- Add Expenses
 addExpenseUI :: Budget -> IO Budget
 addExpenseUI budget = do
-    putStrLn "\n--- New Expense Entry ---"
+    putStrLn "\n--- New Expense Entry (Type 'q' to cancel) ---"
     amt  <- getPositiveDouble "Amount (Support + and -): "
-    date <- getDateFromUser 
-    doSaveInternal amt date budget
+    if amt == -1.0 
+        then do 
+            putStrLn "Cancelled."
+            return budget 
+        else do
+            date <- getDateFromUser
+            if date == "q" 
+                then do 
+                    putStrLn "Cancelled."
+                    return budget 
+                else do
+                    case validateEntry amt date of
+                        Left err -> do
+                            putStrLn $ "VALIDATION FAILED: " ++ err
+                            return budget
+                        Right validAmt -> do
+                            doSaveInternal validAmt date budget
 
 -- View Expenses
 viewExpensesUI :: Budget -> IO ()
@@ -301,9 +307,9 @@ editExpenseUI budget = do
     if null budget 
         then do { putStrLn "No records to edit."; return budget } 
         else do
-            mapM_ (\(i, e) -> printf "%d. %s - RM %.2f (%s)\n" (i::Int) (exDate e) (exAmount e) (exDescription e)) (zip [1..] budget)
-            
-            putStr "Enter number to edit (or 'q'): "
+            mapM_ (\(i, e) -> printf "%d. [%s] %s - RM %.2f (%s)\n" (i::Int) (show (exCategory e)) (exDate e) (exAmount e) (exDescription e)) (zip [1..] budget)
+
+            putStr "Enter number to edit (or 'q' to cancel): "
             choice <- getLine
             case readMaybe choice of
                 Nothing -> return budget
@@ -313,7 +319,8 @@ editExpenseUI budget = do
                     putStrLn "1. Edit Amount"
                     putStrLn "2. Edit Date"
                     putStrLn "3. Edit Description"
-                    putStrLn "4. Cancel"
+                    putStrLn "4. Edit Category"
+                    putStrLn "5. Cancel"
                     putStr "Choose field: "
                     
                     field <- getLine
@@ -346,6 +353,14 @@ editExpenseUI budget = do
                                     let newExp = oldExp { exDescription = newDesc }
                                     return (replaceAtIndex (n-1) newExp budget)
                         
+                        "4" -> do
+                            newCatMaybe <- getCategoryFromUser
+                            case newCatMaybe of
+                                Nothing -> return budget
+                                Just newCat -> do
+                                    let newExp = oldExp { exCategory = newCat }
+                                    return (replaceAtIndex (n-1) newExp budget)
+
                         _ -> do
                             putStrLn "Edit Cancelled."
                             return budget
@@ -353,16 +368,6 @@ editExpenseUI budget = do
                 _ -> do
                     putStrLn "Invalid number."
                     return budget
-
--- Ask Taxes
-askTaxes :: IO (Bool, Bool)
-askTaxes = do
-    sst <- getLinePrompt "Include 6% SST? (y/n): "
-    svc <- getLinePrompt "Include 10% Service Charge? (y/n): "
-    return (sst == "y", svc == "y")
-
-getLinePrompt :: String -> IO String
-getLinePrompt p = putStr p >> getLine
 
 -- Ask to save record (Split Evenly)
 askToSave :: Budget -> Double -> String -> IO Budget
@@ -404,82 +409,100 @@ splitBillUI username budget debts = do
 
 splitEvenlyUI :: Budget -> DebtList -> IO (Budget, DebtList)
 splitEvenlyUI budget debts = do
-    amount <- getPositiveDouble "Total Amount (Support + and -): "
-    
-    putStr "Total Number of people (including you): "
-    pplStr <- getLine
-    let people = readMaybe pplStr :: Maybe Int
-    
-    case people of
-        Nothing -> do { putStrLn "Invalid number."; return (budget, debts) }
-        Just p -> do
-            (sst, svc) <- askTaxes
-            let share = splitEvenly amount p sst svc
-            
-            printf ">>> Each person pays: RM %.2f\n" share
-            
-            -- FIX: Ask for DATE only once here
-            putStrLn "\n--- Saving Records ---"
-            txnDate <- getDateFromUser
-            
-            -- 1. Save YOUR share (Pass txnDate)
-            newBudget <- askToSave budget share txnDate
-            
-            -- 2. Save DEBTS for others (Reuse txnDate)
-            let debtorsCount = p - 1
-            if debtorsCount > 0 
-                then do
-                    putStrLn "--------------------------------"
-                    printf "Do you want to record debts for the other %d people? (y/n)\n" debtorsCount
-                    ans <- getLine
-                    newDebts <- if ans == "y"
-                        then do
-                            putStrLn "Enter the names of the people who owe you:"
-                            names <- getFixedNumberNames debtorsCount mempty 
-                            
-                            -- Create debts using the SAME txnDate
-                            let newDebtItems = map (\n -> Debt n share txnDate) names
-                            printf "Recorded %d debts of RM %.2f each.\n" (length names) share
-                            return (debts <> newDebtItems)
-                        else return debts
-                    return (newBudget, newDebts)
+    amount <- getPositiveDouble "Total Amount (Support + and -) or 'q' to cancel: "
+    if amount == -1.0 
+        then return (budget, debts) 
+        else do
+            putStr "Total Number of people including you (or 'q'): "
+            pplStr <- getLine
+
+            -- Check for 'q' here
+            if trim pplStr == "q" 
+                then do 
+                    putStrLn "Cancelled."
+                    return (budget, debts) 
                 else do
-                    return (newBudget, debts)
+                    let people = readMaybe pplStr :: Maybe Int
+                    case people of
+                        Nothing -> do { putStrLn "Invalid number."; return (budget, debts) }
+                        Just p -> do
+                            (sst, svc) <- askYesNo "Include 6% SST? (y/n) " >>= \s -> askYesNo "Include 10% Service? (y/n) " >>= \v -> return (s, v)
+                            let share = splitEvenly amount p sst svc
+                            printf ">>> Each person pays: RM %.2f\n" share
+
+                            -- Ask for DATE only once here
+                            putStrLn "\n--- Saving Records ---"
+                            txnDate <- getDateFromUser
+                            if txnDate == "q" 
+                                then return (budget, debts) 
+                                else do
+                                    -- 1. Save YOUR share (Pass txnDate)
+                                    newBudget <- askToSave budget share txnDate
+                    
+                                    -- 2. Save DEBTS for others (Reuse txnDate)
+                                    let debtorsCount = p - 1
+                                    if debtorsCount > 0 
+                                        then do
+                                            putStrLn "--------------------------------"
+                                            recordDebts <- askYesNo $ "Record debts for other " ++ show debtorsCount ++ " people? (y/n): "
+
+                                            newDebts <- if recordDebts
+                                                then do
+                                                    putStrLn "Enter the names of the people who owe you:"
+                                                    names <- getFixedNumberNames debtorsCount mempty 
+                                                    if null names
+                                                        then do { putStrLn "Cancelled."; return debts } 
+                                                        else do
+                                                            -- Create debts using the SAME txnDate
+                                                            let newDebtItems = map (\n -> Debt n share txnDate) names
+                                                            printf "Recorded %d debts of RM %.2f each.\n" (length names) share
+                                                            return (debts <> newDebtItems)
+                                                else return debts
+                                            return (newBudget, newDebts)
+                                        else do
+                                            return (newBudget, debts)
 
 splitSeparatelyUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
 splitSeparatelyUI username budget debts = do
     printf "Enter amount for YOU (%s)\n" username
     uAmt <- getPositiveDouble ""
-    putStr "Enter names of others (type 'done' when finished):\nName: "
-    others <- getMultipleInputs mempty
-    (sst, svc) <- askTaxes
-    let myShare = calculateIndividualShare uAmt sst svc
-    let oShares = calculateGroupSplit others sst svc
-    
-    putStrLn "\n--- Calculated Shares ---"
-    printf "%-10s : RM %.2f (YOU)\n" username myShare
-    mapM_ (\(n, a) -> printf "%-10s : RM %.2f\n" n a) oShares
-    
-    putStrLn "\n--- Saving Records ---"
-    txnDate <- getDateFromUser
-    
-    putStr "Save YOUR share to history? (y/n): "
-    ans1 <- getLine
-    newB <- if ans1 == "y" 
-            then doSaveInternal myShare txnDate budget 
-            else return budget
+    if uAmt == -1.0 
+        then return (budget, debts) 
+        else do
+            putStr "Enter names of others (type 'done' when finished):\nName: "
+            others <- getMultipleInputs mempty
+            
+            -- FIX: Logic was &&, changed to || logic via early exit
+            if null others
+                then do { putStrLn "Cancelled."; return (budget, debts) }
+                else do
+                    (sst, svc) <- askYesNo "Include 6% SST? " >>= \s -> askYesNo "Include 10% Service? " >>= \v -> return (s, v)
+                    let myShare = calculateIndividualShare uAmt sst svc
+                    let oShares = calculateGroupSplit others sst svc
+                    
+                    putStrLn "\n--- Calculated Shares ---"
+                    printf "%-10s : RM %.2f (YOU)\n" username myShare
+                    mapM_ (\(n, a) -> printf "%-10s : RM %.2f\n" n a) oShares
+                    
+                    putStrLn "\n--- Saving Records ---"
+                    txnDate <- getDateFromUser
+                    if txnDate == "q" 
+                        then return (budget, debts) 
+                        else do
+                            newB <- askToSave budget myShare txnDate
 
-    putStr "Save others' shares as debts? (y/n): "
-    ans2 <- getLine
-    newD <- if ans2 == "y" 
-            then do
-                let newDebtItems = map (\(n, a) -> Debt n a txnDate) oShares
-                putStrLn "Debts recorded!"
-                return (debts ++ newDebtItems)
-            else return debts
-    return (newB, newD)
+                            saveDebtsPrompt <- askYesNo "Save others' debts? (y/n): "
+                            newD <- if saveDebtsPrompt 
+                                    then do
+                                        let newDebtItems = map (\(n, a) -> Debt n a txnDate) oShares
+                                        putStrLn "Debts recorded!"
+                                        return (debts ++ newDebtItems)
+                                    else return debts
+                            return (newB, newD)
 
--- | DEBT MANAGEMENT     
+-- ==========================================
+-- DEBT MANAGEMENT
+-- ==========================================     
 -- View Debt
 viewDebtsUI :: DebtList -> IO DebtList
 viewDebtsUI [] = do { putStrLn "\nNo outstanding debts."; return [] }
