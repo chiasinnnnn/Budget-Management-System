@@ -4,10 +4,12 @@ import Types
 
 import Data.List (sortBy)
 import Data.Ord (comparing)
+import Data.Maybe (isJust)
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day)
 import Text.Printf (printf)
 import Control.Monad (liftM2)
+import Control.Applicative (liftA2)
 
 -- ==========================
 -- Error Handling
@@ -23,9 +25,7 @@ validateEntry amount dateStr
 -- ==========================
 isValidDate :: String -> Bool
 isValidDate dateStr = 
-    case (parseTimeM True defaultTimeLocale "%d-%m-%Y" dateStr :: Maybe Day) of
-        Just _  -> True
-        Nothing -> False
+    isJust $ (parseTimeM True defaultTimeLocale "%d-%m-%Y" dateStr :: Maybe Day)
 
 -- ==========================
 -- Analysis Function
@@ -61,7 +61,7 @@ applyTax amount sst svc =
 
 -- Handle Maybe Error
 calculateTaxSafe :: Maybe Double -> Maybe Double -> Maybe Double
-calculateTaxSafe val1 val2 = liftM2 (+) val1 val2
+calculateTaxSafe = liftA2 (+)
 
 -- if split evenly
 -- take total amount, no of peoples and taxes
@@ -77,7 +77,7 @@ calculateIndividualShare amount sst svc = applyTax amount sst svc
 -- Returns a list of (Name, FinalAmount) with tax added.
 calculateGroupSplit :: [(String, Double)] -> Bool -> Bool -> [(String, Double)]
 calculateGroupSplit people sst svc = 
-    map (\(n, a) -> (n, applyTax a sst svc)) people
+    (\(n, a) -> (n, applyTax a sst svc)) <$> people
 
 -- ==========================
 -- LIST HELPER 

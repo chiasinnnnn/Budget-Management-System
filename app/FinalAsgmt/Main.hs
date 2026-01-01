@@ -7,6 +7,7 @@ import Text.Read (readMaybe)
 import Control.Monad ((>=>), void)
 import Data.Char (isSpace)
 import Data.List (dropWhileEnd)
+import Control.Applicative ((*>), (<*))  -- Add this import
 
 import Types
 import Logic 
@@ -145,11 +146,11 @@ askYesNoSimple prompt = do
 calculateSum :: String -> Maybe Double
 calculateSum input = 
     let 
-        step1 = map (\c -> if c == '+' then ' ' else c) input
+        step1 = (\c -> if c == '+' then ' ' else c) <$> input
         step2 = mconcat $ map (\c -> if c == '-' then " -" else [c]) step1
         parts = words step2
         maybeNumbers = mapM readMaybe parts :: Maybe [Double]
-    in fmap sum maybeNumbers
+    in sum <$> maybeNumbers
 
 getPositiveDouble :: String -> IO Double
 getPositiveDouble prompt = do
@@ -179,17 +180,24 @@ getDateFromUser = do
             putStrLn "Error: Format must be DD-MM-YYYY."
             getDateFromUser
 
+validateNonEmpty :: String -> Maybe String
+validateNonEmpty s = if null s then Nothing else Just s
+
+validateLength :: String -> Maybe String  
+validateLength s = if length s >= 3 then Just s else Nothing
+
+validateInput :: String -> Maybe String
+validateInput s = (validateNonEmpty >=> validateLength) s
+
 getNonEmptyString :: String -> IO String
 getNonEmptyString prompt = do
     putStr prompt
     rawInput <- getLine
     let input = trim rawInput
     if input == "q" then return "q" -- Quit signal
-    else if null input || all (== ' ') input
-        then do
-            putStrLn "Error: This field cannot be empty."
-            getNonEmptyString prompt
-        else return input
+    else case validateInput input of  -- Using composed validator
+        Nothing -> putStrLn "Error: Invalid input." *> getNonEmptyString prompt
+        Just valid -> return valid
 
 -- Category Selection
 getCategoryFromUser :: IO (Maybe Category)
@@ -206,7 +214,7 @@ getCategoryFromUser = do
         "4" -> return (Just Entertainment)
         "5" -> return (Just Study)
         "6" -> return (Just Others)
-        _   -> do { putStrLn "Invalid."; getCategoryFromUser }
+        _   -> do { putStrLn "Invalid." *> getCategoryFromUser }
 
 -- Get Inputs Loop
 getMultipleInputs :: [(String, Double)] -> IO [(String, Double)]
@@ -215,16 +223,16 @@ getMultipleInputs acc = do
     let name = trim rawName
     if name == "done"
         then if null acc 
-             then do { putStrLn "Add at least one person before finishing."; putStr "Name: "; getMultipleInputs acc }
+             then do { putStrLn "Add at least one person before finishing." *> putStr "Name: " *> getMultipleInputs acc }
              else return (reverse acc)
         else if name == "q"
-             then do { putStrLn "Cancelled."; return [] }
+             then do { putStrLn "Cancelled." *> return [] }
         else if null name 
-             then do { putStr "Name cannot be empty. Name (or 'done'): "; getMultipleInputs acc }
+             then do { putStr "Name cannot be empty. Name (or 'done'): " *> getMultipleInputs acc }
              else do
                 amt <- getPositiveDouble ("Amount for " ++ name ++ ": ")
                 if amt == -1.0 
-                    then do { putStrLn "Input cancelled."; return [] }
+                    then do { putStrLn "Input cancelled." *> return [] }
                     else do
                         putStr "Next Name (or 'done'): "
                         getMultipleInputs ((name, amt) : acc)
@@ -238,7 +246,7 @@ getFixedNumberNames n acc = do
 
     if name == "q" then return [] 
     else if null name 
-        then do { putStrLn "Empty name."; getFixedNumberNames n acc }
+        then do { putStrLn "Empty name." *> getFixedNumberNames n acc }
         else getFixedNumberNames (n-1) (name : acc)
 
 -- ==========================================
