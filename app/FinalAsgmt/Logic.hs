@@ -78,3 +78,12 @@ calculateIndividualShare amount sst svc = applyTax amount sst svc
 calculateGroupSplit :: [(String, Double)] -> Bool -> Bool -> [(String, Double)]
 calculateGroupSplit people sst svc = 
     map (\(n, a) -> (n, applyTax a sst svc)) people
+
+-- ==========================
+-- LIST HELPER 
+-- ==========================
+-- Replaces an item at a specific index
+replaceAtIndex :: Int -> a -> [a] -> [a]
+replaceAtIndex _ _ [] = []
+replaceAtIndex 0 newVal (_:xs) = newVal : xs
+replaceAtIndex n newVal (x:xs) = x : replaceAtIndex (n-1) newVal xs
