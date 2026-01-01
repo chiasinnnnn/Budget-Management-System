@@ -4,18 +4,21 @@ import System.IO
 import Text.Printf (printf)
 import Data.Monoid (mconcat)
 import Text.Read (readMaybe)
+import Control.Monad ((>=>), void)
 
 import Types
 import Logic 
 import Storage 
 
--- | Menu IO
+-- ==========================================
+-- Menu IO
+-- ==========================================
 main :: IO ()
 main = do
     -- Setup buffering so prompts appear immediately
     hSetBuffering stdout NoBuffering
-    putStrLn "================================="
-    putStrLn "      SaveLah : Budget App       "
+    putStrLn "=================================" 
+    putStrLn "      SaveLah : Budget App       " 
     putStrLn "================================="
 
     putStr "Enter your username to login: "
@@ -99,7 +102,24 @@ menuLoop username budget debts limit = do
             putStrLn "Invalid option, please try again."
             menuLoop username budget debts limit
 
--- | ERROR HANDLING
+-- ==========================================
+-- ASK INPUT 
+-- ==========================================
+-- Ask -> Get Input -> Validate
+askAndGet :: String -> IO String
+askAndGet prompt = putStr prompt >> getLine
+
+validateNonEmpty :: String -> IO String
+validateNonEmpty s 
+    | null s = putStrLn "Error: Empty input." >> return "ERROR"
+    | otherwise = return s
+
+safePrompt :: String -> IO String
+safePrompt = askAndGet >=> validateNonEmpty
+
+-- ==========================================
+-- ERROR HANDLING
+-- ==========================================
 calculateSum :: String -> Maybe Double
 calculateSum input = 
     let 
@@ -191,7 +211,9 @@ getFixedNumberNames n acc = do
             getFixedNumberNames n acc
         else getFixedNumberNames (n-1) (name : acc)
 
--- | UI TOOLS
+-- ==========================================
+-- UI TOOLS
+-- ==========================================
 -- Calculate remaining for the menu header
 calculateRemaining :: Budget -> Double -> Double
 calculateRemaining budget limit = limit - sum (map exAmount budget)
@@ -269,8 +291,9 @@ doSaveInternal amount date budget = do
     cat  <- getCategoryFromUser
     return (Expense amount cat date desc : budget)
 
-
--- | SPLIT BILL
+-- ==========================================
+-- SPLIT BILL
+-- ==========================================
 -- Split Bill UI (Version 3)
 splitBillUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
 splitBillUI username budget debts = do
@@ -376,7 +399,7 @@ viewDebtsUI debts = do
         Just 0 -> return debts -- Exit loop
         Just n | n > 0 && n <= length debts -> do
             let (before, after) = splitAt (n-1) debts
-            let newDebts = before <> drop 1 after
+            let newDebts = before ++ drop 1 after
             putStrLn ">>> Cleared successfully!"
             viewDebtsUI newDebts
         _ -> do
