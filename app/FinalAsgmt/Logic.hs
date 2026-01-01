@@ -9,7 +9,6 @@ import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day)
 import Text.Printf (printf)
 import Control.Monad (liftM2)
-import Control.Applicative (liftA2)
 
 -- ==========================
 -- Error Handling
@@ -34,7 +33,12 @@ isValidDate dateStr =
 generateReport :: Budget -> [(Category, Double)]
 generateReport budget =
     let categories = [Food, Grocery, Transport, Entertainment, Study, Others]
-        calculateTotal cat = sum [exAmount e | e <- budget, exCategory e == cat]
+        toStats :: Category -> Expense -> Stats
+        toStats targetCat (Expense amt cat _ _) 
+            | cat == targetCat = Stats amt 1
+            | otherwise        = mempty
+
+        calculateTotal cat = totalSpent (foldMap (toStats cat) budget)
     in [(cat, calculateTotal cat) | cat <- categories, calculateTotal cat > 0]
 
 -- Sort Budget by Date (Ascending)
@@ -61,7 +65,7 @@ applyTax amount sst svc =
 
 -- Handle Maybe Error
 calculateTaxSafe :: Maybe Double -> Maybe Double -> Maybe Double
-calculateTaxSafe = liftA2 (+)
+calculateTaxSafe val1 val2 = (+) <$> val1 <*> val2
 
 -- if split evenly
 -- take total amount, no of peoples and taxes

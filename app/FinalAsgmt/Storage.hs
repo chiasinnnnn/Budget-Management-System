@@ -28,9 +28,9 @@ getDebtFileName username = username ++ "_debts.txt"
 -- ==========================
 -- Forces Haskell to read the full file and CLOSE it immediately.
 readStrict :: String -> IO String
-readStrict filepath = do
-    contents <- readFile filepath
-    _ <- evaluate (length contents) -- Force evaluation to close the file handle
+readStrict filepath = 
+    readFile filepath >>= \contents ->
+    evaluate (length contents) >>
     return contents
 
 -- ==========================
@@ -38,38 +38,36 @@ readStrict filepath = do
 -- ==========================
 -- Save Budget to Text File 
 saveBudget :: String -> Budget -> IO ()
-saveBudget username budget = do
-    writeFile (getFileName username) (show budget)
+saveBudget username budget = 
+    writeFile (getFileName username) (show budget) >>
     putStrLn "Data saved."
 
 -- Load Budget
 loadBudget :: String -> IO Budget
-loadBudget username = do
-    let file = getFileName username
-    exists <- doesFileExist file
+loadBudget username = 
+    let file = getFileName username in
+    doesFileExist file >>= \exists ->
     if exists
-        then do
-            contents <- readStrict file
-            case readMaybe contents of
+        then readStrict file >>= \contents ->
+             case readMaybe contents of
                 Just b  -> return b
                 Nothing -> return []
         else return []
 
 -- Save Limit 
 saveLimit :: String -> Double -> IO ()
-saveLimit username limit = do
-    writeFile (getLimitFileName username) (show limit)
-    putStrLn $ "Monthly limit set to RM " ++ show limit
+saveLimit username limit = 
+    writeFile (getLimitFileName username) (show limit) >>
+    putStrLn ("Monthly limit set to RM " ++ show limit)
 
 -- Load Limit
 loadLimit :: String -> IO Double
-loadLimit username = do
-    let file = getLimitFileName username
-    exists <- doesFileExist file
+loadLimit username = 
+    let file = getLimitFileName username in
+    doesFileExist file >>= \exists ->
     if exists
-        then do
-            contents <- readStrict file
-            case readMaybe contents of
+        then readStrict file >>= \contents ->
+             case readMaybe contents of
                 Just l  -> return l
                 Nothing -> return 0.0
         else return 0.0
@@ -80,19 +78,18 @@ doesUserExist username = doesFileExist (getFileName username)
 
 -- Save Debts
 saveDebts :: String -> DebtList -> IO ()
-saveDebts username debts = do
-    writeFile (getDebtFileName username) (show debts)
+saveDebts username debts = 
+    writeFile (getDebtFileName username) (show debts) >>
     putStrLn "Debts updated."
 
 -- Load Debts
 loadDebts :: String -> IO DebtList
-loadDebts username = do
-    let file = getDebtFileName username
-    exists <- doesFileExist file
+loadDebts username = 
+    let file = getDebtFileName username in
+    doesFileExist file >>= \exists ->
     if exists
-        then do
-            contents <- readStrict file
-            case readMaybe contents of
+        then readStrict file >>= \contents ->
+             case readMaybe contents of
                 Just d  -> return d
                 Nothing -> return []
         else return []

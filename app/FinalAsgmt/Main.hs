@@ -7,6 +7,7 @@ import Text.Read (readMaybe)
 import Control.Monad ((>=>), void)
 import Data.Char (isSpace)
 import Data.List (dropWhileEnd)
+import Data.Monoid (Sum(..), getSum)
 import Control.Applicative ((*>), (<*))  -- Add this import
 
 import Types
@@ -17,35 +18,32 @@ import Storage
 -- Menu IO
 -- ==========================================
 main :: IO ()
-main = do
+main = 
     -- Setup buffering so prompts appear immediately
-    hSetBuffering stdout NoBuffering
-    putStrLn "=================================" 
-    putStrLn "      SaveLah : Budget App       " 
-    putStrLn "================================="
+    hSetBuffering stdout NoBuffering >>
+    putStrLn "=================================" >>
+    putStrLn "      SaveLah : Budget App       " >>
+    putStrLn "=================================">>
 
-    putStr "Enter your username to login: "
-    rawName <- getLine
-    let username = trim rawName -- remove accidental spaces
+    putStr "Enter your username to login: " >>
+   getLine >>= \rawName ->
+    let username = trim rawName in -- remove accidental spaces
     
     if null username 
         then main -- restart if empty name
-        else do
-            userExists <- doesUserExist username
+        else doesUserExist username >>= \userExists ->
 
             if userExists
-                then do
-                    initialBudget <- loadBudget username
-                    initialDebts  <- loadDebts username
-                    initialLimit  <- loadLimit username
-                    putStrLn $ "\nWelcome back, " ++ username ++ "!"
-                    menuLoop username initialBudget initialDebts initialLimit
-                else do
-                    putStrLn $ "\nWelcome, " ++ username ++ "! Creating new account..."
-                    -- Force a valid limit for new users (cannot quit here)
-                    limit <- askForLimitLoop 
-                    saveLimit username limit
-                    menuLoop username mempty mempty limit
+                then loadBudget username >>= \initialBudget ->
+                     loadDebts username  >>= \initialDebts ->
+                     loadLimit username  >>= \initialLimit ->
+                     putStrLn ("\nWelcome back, " ++ username ++ "!") >>
+                     menuLoop username initialBudget initialDebts initialLimit
+                else putStrLn ("\nWelcome, " ++ username ++ "! Creating new account...") >>
+                     askForLimitLoop >>= \limit ->
+                     saveLimit username limit >>
+                     menuLoop username mempty mempty limit
+
 -- ==========================================
 -- MENU LOOP
 -- ==========================================
@@ -123,16 +121,15 @@ trim = dropWhileEnd isSpace . dropWhile isSpace
 
 -- Valid y/n Input
 askYesNo :: String -> IO (Maybe Bool)
-askYesNo prompt = do
-    putStr prompt
-    rawInput <- getLine
-    let input = trim rawInput
+askYesNo prompt = 
+    putStr prompt >>
+    getLine >>= \rawInput ->
+    let input = trim rawInput in
     case input of
         "y" -> return (Just True)
         "n" -> return (Just False)
         "q" -> return Nothing
-        _   -> do
-            putStrLn "Invalid input. Please type 'y', 'n' or 'q'."
+        _   -> putStrLn "Invalid input. Please type 'y', 'n' or 'q'." >>
             askYesNo prompt
 
 -- Wrap askYesNo for simple cases where we default to False on 'q'
@@ -150,7 +147,7 @@ calculateSum input =
         step2 = mconcat $ map (\c -> if c == '-' then " -" else [c]) step1
         parts = words step2
         maybeNumbers = mapM readMaybe parts :: Maybe [Double]
-    in sum <$> maybeNumbers
+    in getSum . foldMap Sum <$> maybeNumbers
 
 getPositiveDouble :: String -> IO Double
 getPositiveDouble prompt = do
