@@ -5,6 +5,8 @@ import Text.Printf (printf)
 import Data.Monoid (mconcat)
 import Text.Read (readMaybe)
 import Control.Monad ((>=>), void)
+import Data.Char (isSpace)
+import Data.List (dropWhileEnd)
 
 import Types
 import Logic 
@@ -22,32 +24,30 @@ main = do
     putStrLn "================================="
 
     putStr "Enter your username to login: "
-    username <- getLine
+    rawName <- getLine
+    let username = trim rawName -- remove accidental spaces
     
-    userExists <- doesUserExist username
-    
-    if userExists
-        then do
-            -- OLD USER: Load normally
-            initialBudget <- loadBudget username
-            initialDebts  <- loadDebts username
-            initialLimit <- loadLimit username
-            putStrLn $ "\nWelcome back, " ++ username ++ "!"
-            menuLoop username initialBudget initialDebts initialLimit
+    if null username 
+        then main -- restart if empty name
         else do
-            -- NEW USER: Force Setup
-            putStrLn $ "\nWelcome, " ++ username ++ "! Creating new account..."
+            userExists <- doesUserExist username
 
-            -- Force user to set limit
-            limit <- askForLimitLoop
-            
-            -- Save the new limit immediately
-            saveLimit username limit
-            
-            -- Enter loop with empty budget and new limit and debts
-            menuLoop username mempty mempty limit
-
--- | MENU LOOP
+            if userExists
+                then do
+                    initialBudget <- loadBudget username
+                    initialDebts  <- loadDebts username
+                    initialLimit  <- loadLimit username
+                    putStrLn $ "\nWelcome back, " ++ username ++ "!"
+                    menuLoop username initialBudget initialDebts initialLimit
+                else do
+                    putStrLn $ "\nWelcome, " ++ username ++ "! Creating new account..."
+                    -- Force a valid limit for new users (cannot quit here)
+                    limit <- askForLimitLoop 
+                    saveLimit username limit
+                    menuLoop username mempty mempty limit
+-- ==========================================
+-- MENU LOOP
+-- ==========================================
 -- Menu loop with updated budget
 menuLoop :: String -> Budget -> DebtList -> Double -> IO ()
 menuLoop username budget debts limit = do
@@ -94,9 +94,14 @@ menuLoop username budget debts limit = do
 
         "7" -> do
             putStrLn "\n--- Reset Budget ---"
-            newLimit <- askForLimitLoop
-            saveLimit username newLimit
-            menuLoop username budget debts newLimit
+            newLimit <- getPositiveDouble "Enter New Monthly Limit (RM) or 'q': "
+            if newLimit == -1.0 
+                then do
+                    putStrLn "Cancelled. Keeping old limit."
+                    menuLoop username budget debts limit
+                else do
+                    saveLimit username newLimit
+                    menuLoop username budget debts newLimit
 
         "8" -> do
             saveBudget username budget
@@ -183,6 +188,10 @@ askYesNo prompt = do
             putStrLn "Invalid input. Please type 'y' or 'n'."
             askYesNo prompt
 
+-- Remove spaces 
+trim :: String -> String
+trim = dropWhileEnd isSpace . dropWhile isSpace
+
 -- Category Selection
 getCategoryFromUser :: IO (Maybe Category)
 getCategoryFromUser = do
@@ -234,7 +243,13 @@ calculateRemaining budget limit = limit - sum (map exAmount budget)
 
 -- Valid Limit Input
 askForLimitLoop :: IO Double
-askForLimitLoop = getPositiveDouble "Enter Monthly Limit (RM): "
+askForLimitLoop = do
+    val <- getPositiveDouble "Set Monthly Budget Limit (RM): "
+    if val == -1.0 
+        then do
+            putStrLn "Error: You must set a limit to create an account."
+            askForLimitLoop
+        else return val
 
 -- Add Expenses
 addExpenseUI :: Budget -> IO Budget
@@ -288,7 +303,6 @@ editExpenseUI budget = do
             putStrLn "No records to edit."
             return budget 
         else do
-            -- FIX: Indentation is now strict inside the else block
             mapM_ (\(i, e) -> printf "%d. %s - RM %.2f (%s)\n" (i::Int) (exDate e) (exAmount e) (exDescription e)) (zip [1..] budget)
             
             putStr "Enter number to edit (or 'q' to cancel): "
