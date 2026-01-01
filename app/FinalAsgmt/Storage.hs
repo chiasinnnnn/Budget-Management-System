@@ -91,6 +91,7 @@ loadDebts username = do
     exists <- doesFileExist file
     if exists
         then do
+            contents <- readStrict file
             case readMaybe contents of
                 Just d  -> return d
                 Nothing -> return []
