@@ -158,7 +158,7 @@ getPositiveDouble prompt = do
     else case calculateSum input of
         Just number | number >= 0 -> do
             if any (`elem` "+-") input 
-                then printf "   [Math: %.2f]\n" number 
+                then printf "   [Total: %.2f]\n" number 
                 else return ()
             return number
         _ -> do
