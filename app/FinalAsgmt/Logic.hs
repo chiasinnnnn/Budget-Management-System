@@ -6,6 +6,7 @@ import Data.List (sortBy)
 import Data.Ord (comparing)
 import Data.Maybe (isJust)
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
+import Data.Time.Calendar (Day, fromGregorian)
 import Data.Time.Calendar (Day)
 import Text.Printf (printf)
 import Control.Monad (liftM2)
@@ -41,10 +42,17 @@ generateReport budget =
         calculateTotal cat = totalSpent (foldMap (toStats cat) budget)
     in [(cat, calculateTotal cat) | cat <- categories, calculateTotal cat > 0]
 
+-- Convert String to Date
+parseDateForSort :: String -> Day
+parseDateForSort str = 
+    case parseTimeM True defaultTimeLocale "%d-%m-%Y" str of
+        Just d -> d
+        Nothing -> fromGregorian 2026 1 1
+
 -- Sort Budget by Date (Ascending)
 sortExpensesByDate :: Budget -> Budget
 sortExpensesByDate budget = 
-    sortBy (comparing exDate) budget
+    sortBy (comparing (parseDateForSort . exDate)) budget
 
 -- Check Budget Status
 getBudgetStatus :: Double -> Double -> String
