@@ -300,9 +300,7 @@ viewExpensesUI budget = do
         then putStrLn "No records found."
         else mapM_ (\e -> printf "[%s] %-15s : RM %.2f (%s)\n" (exDate e) (show (exCategory e)) (exAmount e) (exDescription e)) (sortExpensesByDate budget)
     
-    putStrLn "Press Enter to continue..."
-    _ <- getLine
-    return ()
+    putStrLn "Press Enter to continue..." >> void getLine
 
 -- View Analysis incl Budget
 viewAnalysisUI :: Budget -> Double -> IO ()
@@ -323,9 +321,7 @@ viewAnalysisUI budget limit = do
     putStrLn $ getBudgetStatus grandTotal limit
     putStrLn "-----------------------"
 
-    putStrLn "Press Enter to return..."
-    _ <- getLine
-    return ()
+    putStrLn "Press Enter to return..." >> void getLine
 
 -- Edit Expense
 editExpenseUI :: Budget -> IO Budget
