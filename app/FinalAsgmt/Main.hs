@@ -199,7 +199,13 @@ getNonEmptyString prompt = do
 -- Category Selection
 getCategoryFromUser :: IO (Maybe Category)
 getCategoryFromUser = do
-    putStrLn "Select Category: 1.Food 2.Grocery 3.Transport 4.Entertainment 5.Study 6.Others"
+    putStrLn "Select Category:"
+    putStrLn "1. Food"
+    putStrLn "2. Grocery"
+    putStrLn "3. Transport"
+    putStrLn "4. Entertainment"
+    putStrLn "5. Study"
+    putStrLn "6. Others"
     putStr "Enter Option (or 'q' to cancel): "
     rawInput <- getLine
     let input = trim rawInput
@@ -503,7 +509,7 @@ splitEvenlyUI budget debts = do
                                                                     else do
                                                                         let newDebtItems = map (\n -> Debt n share txnDate) names
                                                                         printf "Recorded %d debts.\n" (length names)
-                                                                        return (newBudget, debts <> newDebtItems)
+                                                                        return (newBudget, consolidateDebts (debts <> newDebtItems))
                                                     else return (newBudget, debts)
 
 splitSeparatelyUI :: String -> Budget -> DebtList -> IO (Budget, DebtList)
@@ -538,6 +544,7 @@ splitSeparatelyUI username budget debts = do
                                     newB <- askToSave budget myShare txnDate
 
                                     saveDebtsM <- askYesNo "Save others' debts? (y/n): "
+
                                     newD <- case saveDebtsM of
                                             Just True -> do
                                                 let newDebtItems = map (\(n, a) -> Debt n a txnDate) oShares

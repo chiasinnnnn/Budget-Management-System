@@ -2,7 +2,7 @@ module Logic where
 
 import Types
 
-import Data.List (sortBy)
+import Data.List (groupBy, sortBy)
 import Data.Ord (comparing)
 import Data.Maybe (isJust)
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
@@ -99,3 +99,14 @@ replaceAtIndex :: Int -> a -> [a] -> [a]
 replaceAtIndex _ _ [] = []
 replaceAtIndex 0 newVal (_:xs) = newVal : xs
 replaceAtIndex n newVal (x:xs) = x : replaceAtIndex (n-1) newVal xs
+
+-- ==========================
+-- Debt Management
+-- ==========================
+-- Merge same name debts
+consolidateDebts :: DebtList -> DebtList
+consolidateDebts debts = 
+    let sorted = sortBy (comparing dName) debts
+        grouped = groupBy (\d1 d2 -> dName d1 == dName d2) sorted
+        -- foldr1 (<>) forces the use of your custom Semigroup logic
+    in map (foldr1 (<>)) grouped

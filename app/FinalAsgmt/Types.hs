@@ -41,4 +41,4 @@ instance Monoid Stats where
 instance Semigroup Debt where
     (Debt n1 a1 d1) <> (Debt n2 a2 d2) 
         | n1 == n2  = Debt n1 (a1 + a2) d1 -- Combine amounts if name matches
-        | otherwise = Debt n1 a1 d1        -- Keep first if names differ (simplification)
+        | otherwise = Debt n1 a1 d1        -- Keep first if names differ 
