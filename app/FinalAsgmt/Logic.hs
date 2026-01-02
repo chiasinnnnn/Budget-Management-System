@@ -7,7 +7,6 @@ import Data.Ord (comparing)
 import Data.Maybe (isJust)
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Calendar (Day)
 import Text.Printf (printf)
 import Control.Monad (liftM2)
 
