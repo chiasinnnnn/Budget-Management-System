@@ -13,5 +13,5 @@ It helps users manage daily expenses, analyse monthly spending, split bills, and
 ## How to Run
 1. Open the project directory
 2. Run the program using VSC:
-   cabal run
+   cabal run ->
    main
