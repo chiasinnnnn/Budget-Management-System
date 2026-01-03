@@ -8,7 +8,10 @@ import Control.Monad ((>=>), void)
 import Data.Char (isSpace)
 import Data.List (dropWhileEnd)
 import Data.Monoid (Sum(..), getSum)
-import Control.Applicative ((*>), (<*))  -- Add this import
+import Control.Applicative ((*>), (<*)) 
+import Data.Time.Clock (getCurrentTime)
+import Data.Time.Calendar (toGregorian)
+import Data.Time.LocalTime (getCurrentTimeZone, utcToLocalTime, localDay)
 
 import Types
 import Logic 
@@ -50,7 +53,15 @@ main =
 -- Menu loop with updated budget
 menuLoop :: String -> Budget -> DebtList -> Double -> IO ()
 menuLoop username budget debts limit = do
-    let remaining = calculateRemaining budget limit
+    -- 1. Get Real Date
+    now <- getCurrentTime
+    timezone <- getCurrentTimeZone
+    let (year, month, _) = toGregorian $ localDay $ utcToLocalTime timezone now
+    let currentMonthStr = printf "%02d-%d" month year :: String
+
+    -- 2. Calculate Remaining using the CURRENT MONTH string
+    let remaining = calculateRemaining budget limit currentMonthStr
+
     putStrLn $ "\n--- User: " ++ username ++ " ---"
     printf "Budget Status: RM %.2f Left (Limit: RM %.2f)\n" remaining limit
     putStrLn "1. Add New Expense"
@@ -256,8 +267,14 @@ getFixedNumberNames n acc = do
 -- UI TOOLS
 -- ==========================================
 -- Calculate remaining for the menu header
-calculateRemaining :: Budget -> Double -> Double
-calculateRemaining budget limit = limit - sum (map exAmount budget)
+calculateRemaining :: Budget -> Double -> String -> Double
+calculateRemaining budget limit currentMonthStr = 
+    let 
+        -- Filter: Keep only expenses where "MM-YYYY" matches the current month
+        monthlyExpenses = filter (\e -> drop 3 (exDate e) == currentMonthStr) budget
+        totalSpent = sum (map exAmount monthlyExpenses)
+    in 
+        limit - totalSpent
 
 -- Valid Limit Input
 askForLimitLoop :: IO Double
@@ -295,23 +312,76 @@ addExpenseUI budget = do
 -- View Expenses
 viewExpensesUI :: Budget -> IO ()
 viewExpensesUI budget = do
-    putStrLn "\n--- Expenses History (Sorted by Date) ---"
-    if null budget
-        then putStrLn "No records found."
-        else mapM_ (\e -> printf "[%s] %-15s : RM %.2f (%s)\n" (exDate e) (show (exCategory e)) (exAmount e) (exDescription e)) (sortExpensesByDate budget)
+    putStrLn "\n--- View Expenses ---"
+    putStrLn "1. Current Month Only"
+    putStrLn "2. Show All History"
+    putStrLn "3. Back"
+    putStr   "Select option : "
     
-    putStrLn "Press Enter to continue..." >> void getLine
+    choice <- getLine
+    let input = trim choice
+    
+    case choice of
+        "1" -> do 
+            now <- getCurrentTime
+            timezone <- getCurrentTimeZone
+            let (year, month, _) = toGregorian $ localDay $ utcToLocalTime timezone now
+            let currentMonthStr = printf "%02d-%d" month year :: String
+            
+            let monthlyExpenses = filter (\e -> drop 3 (exDate e) == currentMonthStr) (sortExpensesByDate budget)
+            
+            printExpensesTable ("Month: " ++ currentMonthStr) monthlyExpenses
+        
+        "2" -> do
+            -- Option 2: Show EVERYTHING (Sorted)
+            printExpensesTable "All History" (sortExpensesByDate budget)
+
+        "3" -> return ()
+        "q" -> return ()
+
+        _   -> do 
+            putStrLn "Error: Invalid option. Please choose 1, 2, or 3."
+            viewExpensesUI budget
+
+-- Print the table cleanly (Avoids repeating code)
+printExpensesTable :: String -> Budget -> IO ()
+printExpensesTable title expenses = do
+    putStrLn $ "\n--- Expenses List (" ++ title ++ ") ---"
+    if null expenses
+        then putStrLn "No records found."
+        else do
+            -- Header
+            printf "%-12s | %-15s | %-10s | %s\n" "Date" "Category" "Amount" "Description"
+            putStrLn "------------------------------------------------------------"
+            -- Rows
+            mapM_ (\e -> printf "%-12s | %-15s | RM %7.2f | %s\n" 
+                    (exDate e) (show (exCategory e)) (exAmount e) (exDescription e)) expenses
+            
+            -- Footer Total
+            putStrLn "------------------------------------------------------------"
+            printf "TOTAL: RM %.2f\n" (sum (map exAmount expenses))
+
+    putStrLn "\nPress Enter to continue..." >> void getLine
 
 -- View Analysis incl Budget
 viewAnalysisUI :: Budget -> Double -> IO ()
 viewAnalysisUI budget limit = do
-    putStrLn "\n--- Spending Report ---"
+    -- 1. Get Current Date 
+    now <- getCurrentTime
+    timezone <- getCurrentTimeZone
+    let (year, month, _) = toGregorian $ localDay $ utcToLocalTime timezone now
+    let currentMonthStr = printf "%02d-%d" month year :: String
+
+    putStrLn $ "\n--- Spending Report (" ++ currentMonthStr ++ ") ---"
     
-    -- 1. Show Totals by Category
-    let report = generateReport budget
-    mapM_ (\(cat, total) -> printf "%-15s : RM %.2f\n" (show cat) total) report
+    -- 2. Pass the month string to generateReport
+    let report = generateReport budget currentMonthStr
     
-    -- 2. Calculate Grand Total
+    if null report 
+        then putStrLn "No expenses recorded for this month."
+        else mapM_ (\(cat, total) -> printf "%-15s : RM %.2f\n" (show cat) total) report
+
+    -- 3. Calculate Grand Total
     let grandTotal = sum (map snd report)
     putStrLn "-----------------------"
     printf "TOTAL SPENT     : RM %.2f\n" grandTotal
@@ -545,7 +615,7 @@ splitSeparatelyUI username budget debts = do
                                             Just True -> do
                                                 let newDebtItems = map (\(n, a) -> Debt n a txnDate) oShares
                                                 putStrLn "Debts recorded!"
-                                                return (debts ++ newDebtItems)
+                                                return (consolidateDebts (debts ++ newDebtItems))
                                             _ -> return debts
                                     return (newB, newD)
 

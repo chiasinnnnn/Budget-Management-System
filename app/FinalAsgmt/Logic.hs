@@ -30,15 +30,17 @@ isValidDate dateStr =
 -- Analysis Function
 -- ==========================
 -- Full Report
-generateReport :: Budget -> [(Category, Double)]
-generateReport budget =
+generateReport :: Budget -> String -> [(Category, Double)]
+generateReport budget currentMonthStr =
     let categories = [Food, Grocery, Transport, Entertainment, Study, Others]
+        monthlyExpenses = filter (\e -> isSameMonth (exDate e) currentMonthStr) budget
+
         toStats :: Category -> Expense -> Stats
         toStats targetCat (Expense amt cat _ _) 
             | cat == targetCat = Stats amt 1
             | otherwise        = mempty
 
-        calculateTotal cat = totalSpent (foldMap (toStats cat) budget)
+        calculateTotal cat = totalSpent (foldMap (toStats cat) monthlyExpenses)
     in [(cat, calculateTotal cat) | cat <- categories, calculateTotal cat > 0]
 
 -- Convert String to Date
@@ -109,3 +111,13 @@ consolidateDebts debts =
         grouped = groupBy (\d1 d2 -> dName d1 == dName d2) sorted
         -- foldr1 (<>) forces the use of your custom Semigroup logic
     in map (foldr1 (<>)) grouped
+
+-- Returns True if the expense date (DD-MM-YYYY) matches the target MM-YYYY
+isSameMonth :: String -> String -> Bool
+isSameMonth expenseDate targetMonthYear = 
+    let 
+        -- expenseDate is "20-12-2025"
+        -- drop 3 removes the day ("20-") leaving "12-2025"
+        expenseMonth = drop 3 expenseDate 
+    in 
+        expenseMonth == targetMonthYear
